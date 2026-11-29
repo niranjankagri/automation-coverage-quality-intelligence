@@ -61,6 +61,7 @@ COLLECTED = {
     "webdriverio-typescript-framework",
     "rag-agent-evals",
     "rag-chatbot-quality-gate",
+    "bounded-testing-agent",
     "mobile-real-device-testing",
     "llm-feature-testing",
     "ai-assisted-test-automation",

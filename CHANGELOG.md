@@ -7,6 +7,9 @@
 
 ## Unreleased
 
+- Collect the CI results of bounded-testing-agent (TestNG JUnit XML of its three jobs: unit,
+  browser and the recorded real-model runs replayed): 33 repositories, 80 jobs. Its live
+  real-model workflow is listed as not collected: a local model's runs are not repeatable.
 - Collect the CI results of rag-chatbot-quality-gate (pytest JUnit XML from the quality-reports
   artifact of its gate job): 32 repositories, 77 jobs. Its real-model workflow is listed as not
   collected: local models grade it, so the results are not repeatable.
