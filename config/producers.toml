@@ -30,6 +30,8 @@
 # - webdriverio-typescript-framework's Karate job: HTML report only (its browser jobs are collected);
 # - rag-chatbot-quality-gate's model-evals.yml: graded by real local models on a weekly schedule, not
 #   repeatable (its ci.yml gate job, on fixed recorded answers, is collected);
+# - bounded-testing-agent's model-agent.yml: the agent with a real local model, not repeatable and
+#   not a required check (its ci.yml jobs, including the recorded runs replayed, are collected);
 # - JBDL, ExampleApp, niranjankagri.github.io, niranjankagri (profile README): not test automation projects.
 # Playwright's JUnit output records a test that passed only on a retry as passed (verified
 # 2026-10-20), so Playwright Test jobs are collected from Playwright's JSON report instead
@@ -662,3 +664,24 @@ since = 2026-11-26T04:07:40Z                # first main run
 name = "gate"
 artifact = "quality-reports"                # also holds the DeepEval, Ragas, Promptfoo and retrieval JSON
 path = "junit.xml"                          # 10 strict xfail known misses and 12 model-only tests are reported as skipped
+
+[[producer]]
+repository = "niranjankagri/bounded-testing-agent"
+workflow = "ci.yml"
+context = { framework = "testng", environment = "ci", platform = "linux" }
+since = 2026-11-29T12:53:57Z                # first main run with all three junit-<suite> artifacts (the replay job)
+
+[[producer.job]]
+name = "unit"
+artifact = "junit-unit"                     # app rules, guardrails with a scripted model, MCP server, reference runs
+path = "."
+
+[[producer.job]]
+name = "ui"
+artifact = "junit-ui"                       # browser suite (Chromium)
+path = "."
+
+[[producer.job]]
+name = "agent"
+artifact = "junit-agent"                    # the recorded real-model runs replayed
+path = "."
