@@ -42,8 +42,11 @@ class ReportPage:
 
     @property
     def home_link(self) -> Locator:
-        """The name/logo link to the report home."""
-        return self.page.get_by_role("link", name="Quality Intelligence report home")
+        """The name/logo link to the report home on both pages; its name is its visible text (WCAG 2.5.3).
+
+        Matched by the start of the name: the subtitle differs per page and is hidden on phones.
+        """
+        return self.page.get_by_role("link", name=re.compile(r"^Niranjan Kumar Agri"))
 
     @property
     def document_root(self) -> Locator:
