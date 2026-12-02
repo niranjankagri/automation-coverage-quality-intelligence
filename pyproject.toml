@@ -37,7 +37,7 @@ dev = [
 # axe-playwright-python runs axe-core (MPL 2.0, used at test time only) for the WCAG checks.
 e2e = [
     "playwright==1.65.2",
-    "axe-playwright-python==0.1.9",
+    "axe-playwright-python==0.1.8",
 ]
 
 [project.scripts]
