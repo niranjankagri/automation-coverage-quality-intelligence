@@ -166,8 +166,10 @@ function browsersCard(browsers, scope) {
             h("span", { class: "browser-card-meta" }, `${n(b.total)} results`, h("span", {}, b.duration_seconds === null ? "time not recorded" : clock(b.duration_seconds))),
             b.untimed ? h("small", { class: "sub" }, `${n(b.untimed)} without recorded duration`) : null,
           ];
+          // No aria-label: the link's name is its visible text (browser, pass rate, results, time),
+          // so speech input can use what is on screen (WCAG 2.5.3, axe label-content-name-mismatch).
           return b.browser
-            ? h("a", { class: "browser-card", href: href("results", { ...without(scope, "browser"), browser: b.browser }), "aria-label": `${b.browser}: ${n(b.total)} results, ${percent(b.pass_rate)} pass rate` }, content)
+            ? h("a", { class: "browser-card", href: href("results", { ...without(scope, "browser"), browser: b.browser }) }, content)
             : h("div", { class: "browser-card" }, content);
         })),
         h("details", { class: "numbers" }, h("summary", {}, "Compare exact numbers"),
