@@ -620,6 +620,9 @@ def test_repository_requirement_breakdown_uses_observed_results_and_drills_down(
     observed_count = int(repo_row.locator("td").nth(1).inner_text())
     repo_row.get_by_role("link").last.click()
     expect(page).to_have_url(re.compile(r"observed=true"))
+    # The old, unfiltered list stays on screen while the filtered one loads; a row clicked then
+    # carries the unfiltered address back (seen once in CI, run 47291162051)
+    expect(requirements.view).not_to_have_attribute("aria-busy", "true")
     rows = requirements.requirement_rows
     expect(rows).to_have_count(observed_count)
     expect(rows.first).to_contain_text("observed")
