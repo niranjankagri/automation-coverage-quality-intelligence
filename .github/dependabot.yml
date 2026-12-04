@@ -19,6 +19,8 @@ updates:
     ignore:
       # 0.1.9 bundles axe-core 4.14.0, which crashes Firefox pages at random (Playwright 1.65.2's
       # Firefox; 3-5 of 38 accessibility tests, "Page crashed"; 0.1.8 / axe-core 4.12.1 is fine).
+      # 0.1.10 (axe-core 4.14.1) still does: 6 of 38 failed with TargetClosedError on 4 Dec 2026,
+      # while 0.1.8 passed 38 of 38 on the same machine.
       # Remove this when a newer release or Firefox build passes tests/e2e/test_accessibility.py.
       - dependency-name: "axe-playwright-python"
-        versions: ["0.1.9"]
+        versions: ["0.1.9", "0.1.10"]
