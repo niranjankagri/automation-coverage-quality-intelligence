@@ -62,6 +62,7 @@ COLLECTED = {
     "rag-agent-evals",
     "rag-chatbot-quality-gate",
     "bounded-testing-agent",
+    "java-version-features",
     "mobile-real-device-testing",
     "llm-feature-testing",
     "ai-assisted-test-automation",
