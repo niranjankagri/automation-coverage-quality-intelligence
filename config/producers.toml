@@ -701,3 +701,19 @@ path = "."
 name = "toolchains-jdk25"
 artifact = "junit-results-jdk25"            # java21's virtual-thread tests again on JDK 25 (same test names)
 path = "."
+
+[[producer]]
+repository = "niranjankagri/chaos-resilience-testing"
+workflow = "ci.yml"
+context = { framework = "junit5", environment = "ci", platform = "linux" }
+since = 2026-12-10T14:01:42Z                # first run with both jobs (the push before had a YAML error)
+
+[[producer.job]]
+name = "tests"
+artifact = "junit-results"                  # service and resilience tests through Toxiproxy
+path = "."
+
+[[producer.job]]
+name = "chaos"
+artifact = "junit-results-chaos"            # the seven chaos scenarios, one test each
+path = "."

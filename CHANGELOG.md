@@ -7,6 +7,8 @@
 
 ## Unreleased
 
+- Collect the CI results of chaos-resilience-testing (Surefire JUnit XML of its two jobs: the
+  service and resilience tests, and the seven chaos scenarios): 35 repositories, 84 jobs.
 - Collect the CI results of java-version-features (Surefire JUnit XML of its toolchains job, every
   module on its own JDK, and of the JDK 25 rerun of the virtual-thread tests as a second job, so the
   same test names on two JDKs stay apart): 34 repositories, 82 jobs.
