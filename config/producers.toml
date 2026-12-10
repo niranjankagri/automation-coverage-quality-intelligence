@@ -685,3 +685,19 @@ path = "."
 name = "agent"
 artifact = "junit-agent"                    # the recorded real-model runs replayed
 path = "."
+
+[[producer]]
+repository = "niranjankagri/java-version-features"
+workflow = "ci.yml"
+context = { framework = "junit5", environment = "ci", platform = "linux" }
+since = 2026-12-10T12:19:34Z                # first main run with the JDK 25 rerun as its own artifact
+
+[[producer.job]]
+name = "toolchains"
+artifact = "junit-results"                  # every module compiled and tested on its own JDK (8 to 27)
+path = "."
+
+[[producer.job]]
+name = "toolchains-jdk25"
+artifact = "junit-results-jdk25"            # java21's virtual-thread tests again on JDK 25 (same test names)
+path = "."

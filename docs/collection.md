@@ -42,7 +42,7 @@ artifact `junit-<job>`, holding nothing else, and the producer names it with `pa
 four first producers keep the layouts they already had. `framework` is the runner that wrote the
 results (testng, junit5, playwright, vitest, node-test, k6, cucumber, pytest, ...).
 
-**Producers today**: 33 repositories, 34 workflows, 80 jobs. Each layout was checked against a
+**Producers today**: 34 repositories, 35 workflows, 82 jobs. Each layout was checked against a
 real run, and the first collected run of each against its CI log (same number of tests and
 outcomes):
 
@@ -80,6 +80,7 @@ outcomes):
 | rag-agent-evals | `ci.yml` | test (artifact `eval-reports`, path `junit.xml`) | pytest JUnit XML |
 | rag-chatbot-quality-gate | `ci.yml` | gate (artifact `quality-reports`, path `junit.xml`) | pytest JUnit XML |
 | bounded-testing-agent | `ci.yml` | unit, ui, agent | JUnit XML |
+| java-version-features | `ci.yml` | toolchains, toolchains-jdk25 | JUnit XML |
 
 Not collected, on purpose: **selenium-java-framework** (frozen; its CI keeps an HTML report only),
 **mobile-test-automation-framework** (its CI compiles only: the app under test may not be
