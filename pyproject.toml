@@ -106,7 +106,12 @@ testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "--strict-config", "-m", "not e2e"]
 xfail_strict = true
 # Any warning (deprecations, unclosed files or databases) fails the run instead of scrolling by
-filterwarnings = ["error"]
+filterwarnings = [
+    "error",
+    # FastAPI's telemetry module imports opentelemetry._logs, deprecated in opentelemetry-api 1.46
+    # (Dec 2026). Not our code; remove when FastAPI moves to opentelemetry.logs.
+    "ignore:The opentelemetry._logs module is deprecated:DeprecationWarning",
+]
 markers = [
     "unit: fast tests of one module, no files or processes outside tmp_path",
     "integration: tests that run the installed package as a separate process",
