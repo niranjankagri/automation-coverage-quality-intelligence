@@ -7,6 +7,9 @@
 
 ## Unreleased
 
+- Tests: ignore the deprecation warning that opentelemetry-api 1.46 raises when FastAPI imports
+  `opentelemetry._logs`; with warnings as errors it stopped test collection (not our code).
+
 - Collect the CI results of bounded-testing-agent (TestNG JUnit XML of its three jobs: unit,
   browser and the recorded real-model runs replayed): 33 repositories, 80 jobs. Its live
   real-model workflow is listed as not collected: a local model's runs are not repeatable.
