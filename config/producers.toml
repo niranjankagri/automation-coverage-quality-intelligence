@@ -582,11 +582,20 @@ path = "."
 repository = "niranjankagri/pact-contract-testing"
 workflow = "contract.yml"
 context = { environment = "ci", platform = "linux" }
-since = 2026-10-20T20:12:48Z
+# junit-warehouse-worker exists from its PR #20 (merged 2026-12-14T05:02:06Z); runs before that
+# were collected with the two jobs below and stay in the history
+since = 2026-12-14T05:02:06Z
 
 [[producer.job]]
 name = "consumer"
 artifact = "junit-consumer"
+path = "."
+context = { framework = "vitest" }
+
+# The second consumer: warehouse-worker's unit and Pact message contract tests
+[[producer.job]]
+name = "warehouse-worker"
+artifact = "junit-warehouse-worker"
 path = "."
 context = { framework = "vitest" }
 
