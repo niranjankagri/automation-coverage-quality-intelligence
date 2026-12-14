@@ -42,7 +42,7 @@ artifact `junit-<job>`, holding nothing else, and the producer names it with `pa
 four first producers keep the layouts they already had. `framework` is the runner that wrote the
 results (testng, junit5, playwright, vitest, node-test, k6, cucumber, pytest, ...).
 
-**Producers today**: 35 repositories, 36 workflows, 84 jobs. Each layout was checked against a
+**Producers today**: 35 repositories, 36 workflows, 85 jobs. Each layout was checked against a
 real run, and the first collected run of each against its CI log (same number of tests and
 outcomes):
 
@@ -74,7 +74,7 @@ outcomes):
 | accessibility-visual-testing | `ci.yml` | a11y-chromium, a11y-firefox, visual | JUnit XML |
 | security-testing-zap | `ci.yml` | api | JUnit XML (node:test) |
 | k6-performance-testing | `perf.yml` | app, smoke, load, stress, spike | JUnit XML, one case per k6 threshold |
-| pact-contract-testing | `contract.yml` | consumer (Vitest), provider (Surefire) | JUnit XML |
+| pact-contract-testing | `contract.yml` | consumer (Vitest), warehouse-worker (Vitest), provider (Surefire) | JUnit XML |
 | jenkins-kubernetes-pipeline | `ci.yml` | checks-service-unit, checks-api-local, kubernetes-smoke, kubernetes-regression | JUnit XML |
 | webdriverio-typescript-framework | `ci.yml` | chrome, firefox | WebdriverIO JUnit XML |
 | rag-agent-evals | `ci.yml` | test (artifact `eval-reports`, path `junit.xml`) | pytest JUnit XML |

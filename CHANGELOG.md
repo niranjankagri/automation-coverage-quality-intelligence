@@ -7,6 +7,9 @@
 
 ## Unreleased
 
+- Collect the CI results of pact-contract-testing's second consumer, warehouse-worker (Vitest
+  JUnit XML of its unit and Pact message contract tests, artifact `junit-warehouse-worker`, from
+  its PR #20): 35 repositories, 85 jobs.
 - Collect the CI results of chaos-resilience-testing (Surefire JUnit XML of its two jobs: the
   service and resilience tests, and the seven chaos scenarios): 35 repositories, 84 jobs.
 - Collect the CI results of java-version-features (Surefire JUnit XML of its toolchains job, every
