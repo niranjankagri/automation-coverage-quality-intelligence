@@ -1,8 +1,8 @@
 # Deployment
 
-Live: <https://quality-intelligence-0ur1.onrender.com> (Render, free plan, since 2026-10-21). The
-public link is the [static copy](static-copy.md) on GitHub Pages, which opens the live dashboard when it
-runs and shows a saved report when it does not.
+Public address: <https://niranjankagri.github.io/automation-coverage-quality-intelligence/>
+([public page](static-copy.md)). It reads the live server, <https://quality-intelligence-0ur1.onrender.com>
+(Render, free plan, since 2026-10-21), and shows a saved copy while that is down.
 
 The public demonstration runs on Render's free plan from this repository. It shows the results
 the daily collection gathers from the portfolio's public framework repositories, read against

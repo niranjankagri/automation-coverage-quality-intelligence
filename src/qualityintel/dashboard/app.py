@@ -188,8 +188,9 @@ class SecurityHeaders(BaseHTTPMiddleware):
             ("/api/", "/static/")
         ):
             response.headers["Cache-Control"] = "private, no-store" if self.private else "no-cache"
-        if self.public and request.url.path == "/api/health":
-            # Only this route, only without a login: version, commit and two counts
+        if self.public and request.url.path.startswith("/api/"):
+            # Without a login everybody can read these answers anyway; the published page
+            # (docs/static-copy.md) shows them on its own address
             response.headers["Access-Control-Allow-Origin"] = "*"
         if not request.url.path.startswith(("/docs", "/openapi.json")):
             response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
@@ -407,8 +408,8 @@ def create_app(
         collection_hours: Hours after which a repository's last collection counts as overdue.
         collection_url: Link to the collection workflow, shown on the Collection page.
         access_log: Log every request as a JSON line (``QI_ACCESS_LOG=json``).
-        public: Let pages of other sites read ``/api/health`` (``QI_DASHBOARD_PUBLIC``), so the
-            static copy can tell whether this server runs (docs/static-copy.md).
+        public: Let pages of other sites read the API (``QI_DASHBOARD_PUBLIC``), so the published
+            page can show live data on its own address (docs/static-copy.md). Never with a login.
     """
     live = data if isinstance(data, LiveData) else LiveData.fixed(data)
 
