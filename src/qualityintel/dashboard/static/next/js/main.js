@@ -3,7 +3,7 @@
 // wins (older requests are cancelled), and Back returns to the same scroll position.
 
 import { SCOPE_KEYS, api, href, without } from "./api.js";
-import { LIVE_URL, NEEDS_SERVER, SERVER_ONLY_KEYS, copyBanner, serverLink } from "./copy.js";
+import { LIVE_URL, NEEDS_SERVER, SERVER_ONLY_KEYS, copyBanner, isLeaving, serverLink } from "./copy.js";
 import { h, present, repoName, skeleton } from "./dom.js";
 import { coverage } from "./coverage.js";
 import { failures } from "./failures.js";
@@ -74,6 +74,7 @@ async function refresh() {
 }
 
 async function render(fresh = false) {
+  if (isLeaving()) return;
   const mine = ++rendering;
   const state = route();
   if (ALIASES[state.section]) return location.replace(`#/${ALIASES[state.section]}${location.hash.includes("?") ? `?${location.hash.split("?")[1]}` : ""}`);

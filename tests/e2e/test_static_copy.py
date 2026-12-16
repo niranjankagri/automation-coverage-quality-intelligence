@@ -4,7 +4,7 @@ import functools
 import http.server
 import re
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -87,6 +87,7 @@ def tab(browser: Browser) -> Iterator[Page]:
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     yield page
+    page.unroute_all(behavior="ignoreErrors")  # a delayed request may still wait
     context.close()
     assert errors == []
 
@@ -189,6 +190,27 @@ def test_the_live_dashboard_opens_with_the_dates_of_a_bookmark(tab: Page, up_url
     tab.goto(f"{up_url}#/results?{EDGE_Q}&since=2026-10-18&until=2026-10-19")
 
     expect(tab).to_have_url(f"{live_url}/#/results?{EDGE_Q}&since=2026-10-18&until=2026-10-19")
+
+
+def test_dropping_the_dates_never_stops_the_way_to_the_live_dashboard(
+    tab: Page, up_url: str, live_url: str
+) -> None:
+    """The copy is drawn while the live page still loads: a changed address would cancel that (WebKit)."""
+
+    def after(milliseconds: int) -> Callable[[Route], None]:
+        """Let a request through later."""
+
+        def wait(route: Route) -> None:
+            tab.wait_for_timeout(milliseconds)
+            route.continue_()
+
+        return wait
+
+    tab.route(f"{live_url}/", after(2000), times=1)
+    tab.route(re.compile(r"/qi/data/(?!manifest)"), after(1000), times=1)
+    tab.goto(f"{up_url}#/results?{EDGE_Q}&since=2026-10-18", wait_until="commit")
+
+    expect(tab).to_have_url(f"{live_url}/#/results?{EDGE_Q}&since=2026-10-18", timeout=10_000)
 
 
 def test_a_server_that_comes_back_is_opened_by_check_again(tab: Page, up_url: str, live_url: str) -> None:

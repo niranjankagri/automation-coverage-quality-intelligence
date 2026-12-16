@@ -18,6 +18,10 @@ const SLOW_AFTER_MS = 4000;
 const GIVE_UP_MS = 90000;
 
 let manifest = null;
+let leaving = false;
+
+/** True once the live dashboard is being opened: a changed address would now cancel that. */
+export const isLeaving = () => leaving;
 
 async function file(path, options) {
   const response = await fetch(`data/${path}.json`, options);
@@ -96,7 +100,9 @@ export async function copyBanner(box, hash) {
     const up = await liveAnswers();
     clearTimeout(slow);
     if (up && !new URLSearchParams(location.search).has("copy")) {
-      location.replace(liveHere());
+      const live = liveHere();
+      leaving = true;
+      location.replace(live);
       return;
     }
     if (up) {
