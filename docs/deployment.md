@@ -1,6 +1,8 @@
 # Deployment
 
-Live: <https://quality-intelligence-0ur1.onrender.com> (Render, free plan, since 2026-10-21).
+Live: <https://quality-intelligence-0ur1.onrender.com> (Render, free plan, since 2026-10-21). The
+public link is the [static copy](static-copy.md) on GitHub Pages, which opens the live dashboard when it
+runs and shows a saved report when it does not.
 
 The public demonstration runs on Render's free plan from this repository. It shows the results
 the daily collection gathers from the portfolio's public framework repositories, read against
@@ -81,7 +83,9 @@ connection.
 
 - The service **sleeps after 15 minutes** without requests; the next visit waits about a
   minute while it starts (and fetches the history). The smoke test waits up to three minutes.
-- 750 free instance hours a month: enough for one service running all the time.
+- 750 free instance hours a month **for all services of the account together**: enough for one running
+  all the time. When they are used up, every free service is suspended until the next month; the
+  [static copy](static-copy.md) stays readable.
 - One instance; the login lock-out and the data are per instance, which is what this design
   assumes.
 

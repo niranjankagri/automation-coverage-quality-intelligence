@@ -59,6 +59,7 @@ qi history restore backups/quality-2026-10-21.db --database .qi/quality.db --rep
 |---|---|---|
 | Liveness | `GET /api/health` | `200`, `"status": "ok"`, the expected numbers of requirements and runs |
 | Freshness | `GET /api/status` | `stale: false`, `last_error: null`, `latest_collection_at` within `QI_COLLECTION_HOURS` |
+| Static copy | `pages.yml` run page; `data/manifest.json` of the [copy](static-copy.md) | `generated_at` not older than 30 hours |
 | Collection | Collection page, `collect.yml` run page | every repository *on time*, no incomplete pipelines in 7 days |
 | Data problems | `/api/status` `collection_problems`, the freshness bar | empty |
 

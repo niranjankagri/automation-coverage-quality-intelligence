@@ -140,6 +140,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="check the sources for new data every SECONDS, 0 = never (default: QI_REFRESH_SECONDS or 30)",
     )
 
+    export = commands.add_parser(
+        "export", help="write the report as static files, a copy that needs no server (docs/static-copy.md)"
+    )
+    export.add_argument("output", type=Path, metavar="FOLDER", help="folder to create (must not be in use)")
+    export.add_argument("--catalog", required=True, type=Path, help="requirement catalog (TOML)")
+    export.add_argument("--results", nargs="+", default=[], metavar="PATH", help="result files or folders")
+    export.add_argument("--database", type=Path, help="also read every run stored in this history database")
+    export.add_argument("--gate", type=Path, metavar="FILE", help="release gate the overview shows (TOML)")
+    export.add_argument(
+        "--live-url", required=True, metavar="URL", help="live dashboard the copy checks and links to"
+    )
+    export.add_argument(
+        "--keep", type=int, default=20, metavar="N", help="executions kept per test and context (default: 20)"
+    )
+
     digest = commands.add_parser("digest", help="what one day added to the history (docs/digest.md)")
     digest.add_argument("--catalog", required=True, type=Path, help="requirement catalog (TOML)")
     add_result_arguments(digest, required=False)
@@ -1025,7 +1040,12 @@ def _cmd_dashboard(args: argparse.Namespace) -> int:
         )
     live = LiveData(first, sources, interval_seconds=refresh)
     app = create_app(
-        live, credentials, settings.collection_hours, settings.collection_url, settings.access_log
+        live,
+        credentials,
+        settings.collection_hours,
+        settings.collection_url,
+        settings.access_log,
+        public=settings.dashboard_public,
     )
     # Behind a proxy, its X-Forwarded-For/-Proto give the client address (login throttling) and
     # https (HSTS); only the proxies named in QI_FORWARDED_ALLOW_IPS are believed
@@ -1036,6 +1056,38 @@ def _cmd_dashboard(args: argparse.Namespace) -> int:
         log_level="warning",
         proxy_headers=True,
         forwarded_allow_ips=settings.forwarded_allow_ips,
+    )
+    return EXIT_OK
+
+
+def _cmd_export(args: argparse.Namespace) -> int:
+    """Write the static copy of the report."""
+    if args.keep < 1:
+        raise UsageError("--keep must be at least 1")
+    if load_catalog_or_report(args.catalog) is None:
+        return EXIT_INPUT
+    if args.database is not None:
+        store = open_store(args.database)  # reports a missing or broken database itself
+        if store is None:
+            return EXIT_INPUT
+        store.close()
+    try:
+        snapshot = load_snapshot(Sources(args.catalog, args.database, tuple(args.results), None, args.gate))
+    except LoadError as error:
+        print(f"qi: error: {error}", file=sys.stderr)
+        return EXIT_INPUT
+    if not snapshot.workspace.runs:
+        print("qi: error: no test results: refusing to write an empty report", file=sys.stderr)
+        return EXIT_INPUT
+    from qualityintel.dashboard.static_copy import StaticCopyError, write_static_copy
+
+    try:
+        made = write_static_copy(snapshot, args.output, args.live_url, args.keep)
+    except StaticCopyError as error:
+        raise UsageError(str(error)) from None
+    print(
+        f"qi: static copy in {args.output}: {made.scopes} filter combinations, {made.tests} tests, "
+        f"{made.files} files, {made.bytes / 1_000_000:.1f} MB"
     )
     return EXIT_OK
 
@@ -1124,6 +1176,7 @@ def _cmd_digest(args: argparse.Namespace) -> int:
 COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
     "collect": _cmd_collect,
     "digest": _cmd_digest,
+    "export": _cmd_export,
     "version": _cmd_version,
     "config": _cmd_config,
     "inspect": _cmd_inspect,

@@ -308,11 +308,18 @@ def secured_url() -> Iterator[str]:
     yield from _serve(workspace, LOGIN)
 
 
-def _serve(workspace: Workspace | LiveData, credentials: tuple[str, str] | None = None) -> Iterator[str]:
+def _serve(
+    workspace: Workspace | LiveData, credentials: tuple[str, str] | None = None, public: bool = False
+) -> Iterator[str]:
     """Start uvicorn in a background thread, wait until it answers, stop it afterwards."""
     port = _free_port()
     server = uvicorn.Server(
-        uvicorn.Config(create_app(workspace, credentials), host="127.0.0.1", port=port, log_level="warning")
+        uvicorn.Config(
+            create_app(workspace, credentials, public=public),
+            host="127.0.0.1",
+            port=port,
+            log_level="warning",
+        )
     )
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()

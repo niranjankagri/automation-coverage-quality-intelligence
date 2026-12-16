@@ -8,7 +8,7 @@ only turns these view models into JSON and HTML.
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from collections.abc import Callable, Hashable, Iterable, Sequence
+from collections.abc import Callable, Hashable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -1410,24 +1410,67 @@ class Workspace:
         if not executions:
             raise KeyError(key)
         stability = tuple(
-            f"{row.context}: {row.status}"
-            + (" (suspected)" if row.status == "flaky candidate" else "")
-            + (f" - {'; '.join(row.reasons)}" if row.reasons else "")
-            for row in self.stability(scope, include_stable=True).rows
-            if row.key == key
+            _stability_line(row) for row in self.stability(scope, include_stable=True).rows if row.key == key
         )
         cases = self._case_ids_by_key(runs).get(key, ())
-        requirements = sorted(
-            {rid for case in self.catalog.test_cases if case.id in cases for rid in case.requirements}
-        )
         return TestHistory(
             key=key,
             test_cases=cases,
             executions=tuple(reversed(executions)),
-            requirements=tuple(requirements),
+            requirements=self._requirements_of(cases),
             passed=sum(e.outcome is Outcome.PASSED for e in executions),
             failed=sum(e.outcome in (Outcome.FAILED, Outcome.ERROR) for e in executions),
             stability=stability,
+        )
+
+    def test_histories(self, keep: int) -> Iterator[tuple[TestHistory, int]]:
+        """Every test's :meth:`test_history` over all runs, for the static copy, in key order.
+
+        Computed together (one pass over the runs), because asking test by test takes most of an
+        hour on the collected history. Each history keeps its newest ``keep`` executions per
+        repository, job, browser, environment and platform; the number left out comes with it.
+        The passed and failed counts still cover every execution.
+        """
+        urls = {c.pipeline_id: c.url for c in self.collections if github_run_url(c.url)}
+        workflows = {c.pipeline_id: c.workflow for c in self.collections}
+        found: dict[str, list[tuple[TestRun, TestResult]]] = {}
+        for run in self._runs(EVERYTHING):
+            for result in run.results:
+                found.setdefault(result.key, []).append((run, result))
+        stability: dict[str, list[str]] = {}
+        for row in self.stability(include_stable=True).rows:
+            stability.setdefault(row.key, []).append(_stability_line(row))
+        cases = self._case_ids_by_key(self._runs(EVERYTHING))
+        for key in sorted(found):
+            kept: list[ExecutionView] = []
+            seen: Counter[tuple[str | None, ...]] = Counter()
+            for run, result in reversed(found[key]):
+                context = (
+                    run.pipeline.repository if run.pipeline else None,
+                    run.pipeline.job if run.pipeline else None,
+                    run.context.browser,
+                    run.context.environment,
+                    run.context.platform,
+                )
+                seen[context] += 1
+                if seen[context] <= keep:
+                    kept.append(_execution_view(run, result, urls, workflows))
+            outcomes = [result.outcome for _, result in found[key]]
+            history = TestHistory(
+                key=key,
+                test_cases=cases.get(key, ()),
+                executions=tuple(kept),
+                requirements=self._requirements_of(cases.get(key, ())),
+                passed=sum(o is Outcome.PASSED for o in outcomes),
+                failed=sum(o in (Outcome.FAILED, Outcome.ERROR) for o in outcomes),
+                stability=tuple(stability.get(key, ())),
+            )
+            yield history, len(outcomes) - len(kept)
+
+    def _requirements_of(self, cases: Sequence[str]) -> tuple[str, ...]:
+        """The requirements the test cases ``cases`` cover, sorted."""
+        return tuple(
+            sorted({rid for case in self.catalog.test_cases if case.id in cases for rid in case.requirements})
         )
 
     def builds(self, scope: Scope = EVERYTHING) -> tuple[str, ...]:
@@ -2802,6 +2845,15 @@ def _side_view(side: BuildSide, records: Sequence[PipelineCollection] = ()) -> B
         incomplete_pipelines=tuple(
             sorted({f"{c.pipeline_id} attempt {c.attempt}" for c in mine if c.state == "incomplete"})
         ),
+    )
+
+
+def _stability_line(row: StabilityRow) -> str:
+    """One context's stability class with its reasons, as the test history shows it."""
+    return (
+        f"{row.context}: {row.status}"
+        + (" (suspected)" if row.status == "flaky candidate" else "")
+        + (f" - {'; '.join(row.reasons)}" if row.reasons else "")
     )
 
 

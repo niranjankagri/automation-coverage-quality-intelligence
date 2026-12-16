@@ -1,0 +1,97 @@
+# The static copy of the dashboard on GitHub Pages (docs/static-copy.md): the report as files, so
+# it can be read while the free live server is suspended. Rebuilt after every daily collection,
+# after CI passed on main, and on demand (the morning routine starts it when the copy is old).
+name: Static copy
+
+on:
+  workflow_run:
+    workflows: [Collect CI results, CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer build replaces a waiting one; a deployment that started is finished
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Write the static copy
+    # Only successful runs of main itself (not pull requests, also not of a fork's "main")
+    if: >-
+      vars.QI_LIVE_URL != '' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request'))
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      # The repository's own code on main; nothing from the triggering run is downloaded or executed
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -e .
+      - name: Fetch the published history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download history --pattern quality.db --dir history
+          qi history check --database history/quality.db
+      # The same catalog and gate as the live server (deploy/start.sh)
+      - name: qi export
+        env:
+          LIVE_URL: ${{ vars.QI_LIVE_URL }}
+          QI_BUILD_COMMIT: ${{ github.sha }}
+        run: >-
+          qi export site --catalog samples/catalog.toml --gate samples/gates/nightly.toml
+          --database history/quality.db --live-url "$LIVE_URL"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+          include-hidden-files: true
+      - name: Keep the manifest for the check after the deployment
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: manifest
+          path: site/data/manifest.json
+          retention-days: 7
+
+  deploy:
+    name: Publish on GitHub Pages
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: manifest
+      # The address must serve the files of this run, not an older copy from a cache
+      - name: Check the published copy
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          for attempt in $(seq 1 20); do
+            if curl -fsS "${PAGE_URL}data/manifest.json?run=$GITHUB_RUN_ID-$attempt" -o published.json \
+              && cmp -s published.json manifest.json; then
+              curl -fsS "$PAGE_URL" | grep -q 'name="qi-live-url"'
+              echo "Published: $PAGE_URL" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::$PAGE_URL still serves another copy after 5 minutes"
+          exit 1

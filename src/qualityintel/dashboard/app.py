@@ -171,9 +171,10 @@ class SecurityHeaders(BaseHTTPMiddleware):
     them, and always revalidated otherwise, so nobody sees an older snapshot.
     """
 
-    def __init__(self, app: object, private: bool) -> None:
+    def __init__(self, app: object, private: bool, public: bool = False) -> None:
         super().__init__(app)  # type: ignore[arg-type]
         self.private = private
+        self.public = public
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         """Add the headers after the route has answered."""
@@ -187,6 +188,9 @@ class SecurityHeaders(BaseHTTPMiddleware):
             ("/api/", "/static/")
         ):
             response.headers["Cache-Control"] = "private, no-store" if self.private else "no-cache"
+        if self.public and request.url.path == "/api/health":
+            # Only this route, only without a login: version, commit and two counts
+            response.headers["Access-Control-Allow-Origin"] = "*"
         if not request.url.path.startswith(("/docs", "/openapi.json")):
             response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
         return response
@@ -337,12 +341,61 @@ class DataStatus(View):
     collection_problems: tuple[str, ...]
 
 
+def health_view(workspace: Workspace) -> dict[str, object]:
+    """``/api/health``: the size of the loaded data, the deployed commit and the catalog notice."""
+    return {
+        "status": "ok",
+        "version": __version__,
+        "commit": deployed_commit(),
+        "requirements": len(workspace.catalog.requirements),
+        "runs": len(workspace.runs),
+        "catalog_notice": workspace.catalog.notice,
+    }
+
+
+def data_status(live: LiveData) -> DataStatus:
+    """``/api/status``: the freshness of the data ``live`` currently holds."""
+    state = live.status()
+    snapshot = live.current()
+    starts = [run.started_at for run in snapshot.workspace.runs if run.started_at is not None]
+    week_ago = datetime.now(UTC) - timedelta(days=7)
+    recent = [c for c in snapshot.collections if c.collected_at >= week_ago]
+    incomplete = [c for c in recent if c.state == "incomplete"]
+    recovered = recovered_workflows(snapshot.collections)
+    resolved = [c for c in incomplete if (c.pipeline_id, c.attempt) in recovered]
+    return DataStatus(
+        version=state.version,
+        loaded_at=state.loaded_at,
+        sources_modified_at=state.sources_modified_at,
+        latest_run_started_at=max(starts, default=None),
+        refresh_seconds=state.interval_seconds,
+        last_check=state.last_check,
+        last_error=state.last_error,
+        last_error_at=state.last_error_at,
+        stale=state.stale,
+        collections=len(snapshot.collections),
+        latest_collection_at=max((c.collected_at for c in snapshot.collections), default=None),
+        incomplete_collections_7d=len(incomplete),
+        unresolved_incomplete_collections_7d=len(incomplete) - len(resolved),
+        recovered_workflow_collections_7d=len(resolved),
+        collection_resolutions=tuple(
+            f"{c.pipeline_id} attempt {c.attempt}: workflow resumed successfully in "
+            f"{recovered[(c.pipeline_id, c.attempt)].pipeline_id} "
+            f"attempt {recovered[(c.pipeline_id, c.attempt)].attempt}; "
+            "historical evidence remains incomplete"
+            for c in resolved
+        ),
+        collection_problems=tuple(f"{c.pipeline_id}: {p}" for c in incomplete for p in c.problems)[:20],
+    )
+
+
 def create_app(
     data: Workspace | LiveData,
     credentials: tuple[str, str] | None = None,
     collection_hours: float = 26.0,
     collection_url: str | None = None,
     access_log: bool = False,
+    public: bool = False,
 ) -> FastAPI:
     """Build the application around the dashboard data.
 
@@ -354,6 +407,8 @@ def create_app(
         collection_hours: Hours after which a repository's last collection counts as overdue.
         collection_url: Link to the collection workflow, shown on the Collection page.
         access_log: Log every request as a JSON line (``QI_ACCESS_LOG=json``).
+        public: Let pages of other sites read ``/api/health`` (``QI_DASHBOARD_PUBLIC``), so the
+            static copy can tell whether this server runs (docs/static-copy.md).
     """
     live = data if isinstance(data, LiveData) else LiveData.fixed(data)
 
@@ -377,7 +432,9 @@ def create_app(
         description="Read-only API over a requirement catalog and imported test results.",
         redoc_url=None,
     )
-    app.add_middleware(SecurityHeaders, private=credentials is not None)
+    app.add_middleware(
+        SecurityHeaders, private=credentials is not None, public=public and credentials is None
+    )
     if credentials is not None:
         # Added last, so it runs first: nothing is answered before the check
         app.add_middleware(BasicAuth, user=credentials[0], password=credentials[1])
@@ -429,15 +486,7 @@ def create_app(
     @app.get("/api/health", tags=["meta"])
     def health() -> dict[str, object]:
         """Liveness check with the size of the loaded data, the deployed commit and the catalog notice."""
-        workspace = current()
-        return {
-            "status": "ok",
-            "version": __version__,
-            "commit": deployed_commit(),
-            "requirements": len(workspace.catalog.requirements),
-            "runs": len(workspace.runs),
-            "catalog_notice": workspace.catalog.notice,
-        }
+        return health_view(current())
 
     @app.get("/api/status", tags=["meta"])
     def status(check: bool = False) -> DataStatus:
@@ -448,38 +497,7 @@ def create_app(
         """
         if check:
             live.check(force=True)
-        state = live.status()
-        snapshot = live.current()
-        starts = [run.started_at for run in snapshot.workspace.runs if run.started_at is not None]
-        week_ago = datetime.now(UTC) - timedelta(days=7)
-        recent = [c for c in snapshot.collections if c.collected_at >= week_ago]
-        incomplete = [c for c in recent if c.state == "incomplete"]
-        recovered = recovered_workflows(snapshot.collections)
-        resolved = [c for c in incomplete if (c.pipeline_id, c.attempt) in recovered]
-        return DataStatus(
-            version=state.version,
-            loaded_at=state.loaded_at,
-            sources_modified_at=state.sources_modified_at,
-            latest_run_started_at=max(starts, default=None),
-            refresh_seconds=state.interval_seconds,
-            last_check=state.last_check,
-            last_error=state.last_error,
-            last_error_at=state.last_error_at,
-            stale=state.stale,
-            collections=len(snapshot.collections),
-            latest_collection_at=max((c.collected_at for c in snapshot.collections), default=None),
-            incomplete_collections_7d=len(incomplete),
-            unresolved_incomplete_collections_7d=len(incomplete) - len(resolved),
-            recovered_workflow_collections_7d=len(resolved),
-            collection_resolutions=tuple(
-                f"{c.pipeline_id} attempt {c.attempt}: workflow resumed successfully in "
-                f"{recovered[(c.pipeline_id, c.attempt)].pipeline_id} "
-                f"attempt {recovered[(c.pipeline_id, c.attempt)].attempt}; "
-                "historical evidence remains incomplete"
-                for c in resolved
-            ),
-            collection_problems=tuple(f"{c.pipeline_id}: {p}" for c in incomplete for p in c.problems)[:20],
-        )
+        return data_status(live)
 
     @app.get("/api/facets", tags=["meta"])
     def facets() -> Facets:

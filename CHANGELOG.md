@@ -7,6 +7,10 @@
 
 ## Unreleased
 
+- Static copy of the report on GitHub Pages (`qi export`, `pages.yml`, docs/static-copy.md), rebuilt
+  after every collection. It opens the live dashboard when that answers; while the free server is down
+  it shows the saved report, says so, and switches off what needs the server. A public dashboard
+  without a login lets other sites read `/api/health`, nothing else.
 - Collect the CI results of pact-contract-testing's second consumer, warehouse-worker (Vitest
   JUnit XML of its unit and Pact message contract tests, artifact `junit-warehouse-worker`, from
   its PR #20): 35 repositories, 85 jobs.

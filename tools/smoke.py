@@ -186,6 +186,7 @@ def checks(base: str, collected: bool, max_age_hours: float | None = None) -> li
                 "theme",
                 "main",
                 "api",
+                "copy",
                 "dom",
                 "filters",
                 "overview",

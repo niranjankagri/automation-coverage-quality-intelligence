@@ -3,6 +3,7 @@
 // gaps remain? Can it be released (readiness)? Every figure links to the evidence behind it.
 
 import { api, href, query, without } from "./api.js";
+import { serverLink } from "./copy.js";
 import { KIND_LABELS, OUTCOMES, badge, card, clock, contextLine, emptyState, formatDate, h, n, percent, repoName, s, shortDay } from "./dom.js";
 
 // Requirement coverage categories of the feature chart, in reading order
@@ -231,7 +232,7 @@ function attentionCard(stability, summary, status, scope) {
   ].filter(([count]) => count);
   return card("attention-title", "Needs attention", items.length ? `${items.length} item(s)` : "all clear",
     items.length
-      ? h("ul", { class: "attention" }, items.map(([, tone, text, link]) => h("li", {}, h("span", { class: `dot dot-${tone}`, "aria-hidden": "true" }), h("a", { href: link }, text))))
+      ? h("ul", { class: "attention" }, items.map(([, tone, text, link]) => h("li", {}, h("span", { class: `dot dot-${tone}`, "aria-hidden": "true" }), link.startsWith("/") ? serverLink(link, text) : h("a", { href: link }, text))))
       : emptyState("clear"),
     { class: "span-5 accent-amber" });
 }

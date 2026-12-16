@@ -17,9 +17,11 @@ Every number is a documented formula with its counts (`90.5 % (38/42)`), every g
 (`SHOP-008: card payment, planned, critical`), and the pipeline blocks a release on rules the team
 wrote down, while broken or missing test results can never slip through as a pass.
 
-**Live:** <https://quality-intelligence-0ur1.onrender.com>: the results the daily collection
-gathers from the 23 test repositories of my portfolio (free hosting: the first visit after a
-quiet spell takes about a minute to wake the service; [deployment](docs/deployment.md)).
+**Live:** <https://niranjankagri.github.io/automation-coverage-quality-intelligence/>: the results the
+daily collection gathers from the 35 test repositories of my portfolio. The address opens the
+[live dashboard](https://quality-intelligence-0ur1.onrender.com) when its free server runs, and a saved
+copy of the report, updated every day, when it is down ([static copy](docs/static-copy.md),
+[deployment](docs/deployment.md)).
 
 It runs no tests and replaces no framework; it complements the automation projects in my
 [portfolio](https://niranjankagri.github.io).
@@ -70,6 +72,7 @@ CI on Linux and Windows on every push: [docs/validation.md](docs/validation.md).
 | Dashboard | `qi dashboard` | read-only web UI and JSON API (`/docs`) over the same numbers: readiness with definitions and evidence links; coverage by criticality, feature, owner and observed repository results; grouped navigation and collapsible URL-backed filters; responsive light/dark views; collection and snapshot health; accessible charts and tables; sortable and exportable data; WCAG 2.2 checks in three browser engines | [dashboard](docs/dashboard.md), [OpenAPI](docs/api/openapi.json) |
 | Investigation | Search, Needs attention | search across tests, failure messages, requirements, pipelines and repositories; evidence-backed action groups and copy links; breadcrumbs and Back to filtered results; test history, failure details and deterministic copy summaries | [dashboard](docs/dashboard.md), [attention](docs/attention.md) |
 | Operations | `qi history prune / backup / check / restore / fetch` | retention, verified backups and restores, a published history fetched safely; login lock-out, HSTS, JSON access log | [operations](docs/operations.md), [security](docs/security.md) |
+| Static copy | `qi export` | the report as plain files on GitHub Pages, rebuilt after every collection: readable while the live server is down, with the actions that need it switched off | [static copy](docs/static-copy.md) |
 | Hosting | `Dockerfile`, `render.yaml` | the public demonstration: a non-root image, deployed from `main` after CI passed, fed by the daily collection, smoke-tested daily | [deployment](docs/deployment.md) |
 
 ## The sample data is real
@@ -214,7 +217,7 @@ Development setup: `pip install -e ".[dev,e2e]"`, `playwright install chromium`,
 [Architecture](docs/architecture.md) · [Metric definitions](docs/metrics.md) ·
 [Ingestion](docs/ingestion.md) · [Requirements import](docs/requirements-import.md) · [Traceability](docs/traceability.md) · [History](docs/history.md) · [Daily digest](docs/digest.md) · [Issue drafts](docs/issues.md) · [Report UI (`/next/`)](docs/report-ui.md) ·
 [Quality gates](docs/quality-gates.md) · [Pipelines](docs/pipelines.md) · [Collection](docs/collection.md) · [Dashboard and API](docs/dashboard.md) ·
-[Security](docs/security.md) · [Operations](docs/operations.md) · [Deployment](docs/deployment.md) · [Performance](docs/performance.md) · [Limitations and future work](docs/limitations.md) · [Decision records](docs/adr/) ·
+[Security](docs/security.md) · [Operations](docs/operations.md) · [Deployment](docs/deployment.md) · [Static copy](docs/static-copy.md) · [Performance](docs/performance.md) · [Limitations and future work](docs/limitations.md) · [Decision records](docs/adr/) ·
 [Sample data](samples/README.md) · [Clean-checkout validation](docs/validation.md) · [Changelog](CHANGELOG.md)
 
 ## License
