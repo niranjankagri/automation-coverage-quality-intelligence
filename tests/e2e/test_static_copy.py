@@ -4,7 +4,7 @@ import functools
 import http.server
 import re
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -87,7 +87,6 @@ def tab(browser: Browser) -> Iterator[Page]:
     errors: list[str] = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     yield page
-    page.unroute_all(behavior="ignoreErrors")  # a delayed request may still wait
     context.close()
     assert errors == []
 
@@ -196,21 +195,34 @@ def test_dropping_the_dates_never_stops_the_way_to_the_live_dashboard(
     tab: Page, up_url: str, live_url: str
 ) -> None:
     """The copy is drawn while the live page still loads: a changed address would cancel that (WebKit)."""
+    held: dict[str, list[Route]] = {"data": [], "live": []}
 
-    def after(milliseconds: int) -> Callable[[Route], None]:
-        """Let a request through later."""
-
-        def wait(route: Route) -> None:
-            tab.wait_for_timeout(milliseconds)
+    def hold(name: str, route: Route) -> None:
+        """Keep the request until its name is released."""
+        if name in held:
+            held[name].append(route)
+        else:
             route.continue_()
 
-        return wait
+    def release(name: str) -> None:
+        """Let the kept requests and all later ones through."""
+        for route in held.pop(name):
+            route.continue_()
 
-    tab.route(f"{live_url}/", after(2000), times=1)
-    tab.route(re.compile(r"/qi/data/(?!manifest)"), after(1000), times=1)
+    tab.route(re.compile(r"/qi/data/(?!manifest)"), lambda route: hold("data", route))
+    tab.route(f"{live_url}/", lambda route: hold("live", route))
     tab.goto(f"{up_url}#/results?{EDGE_Q}&since=2026-10-18", wait_until="commit")
+    for _ in range(100):
+        if held["live"]:
+            break
+        tab.wait_for_timeout(50)
+    assert held["live"], "the live dashboard was not asked for"
 
-    expect(tab).to_have_url(f"{live_url}/#/results?{EDGE_Q}&since=2026-10-18", timeout=10_000)
+    release("data")  # only now the copy is drawn and would drop the dates
+    tab.wait_for_timeout(500)
+    release("live")
+
+    expect(tab).to_have_url(f"{live_url}/#/results?{EDGE_Q}&since=2026-10-18")
 
 
 def test_a_server_that_comes_back_is_opened_by_check_again(tab: Page, up_url: str, live_url: str) -> None:
