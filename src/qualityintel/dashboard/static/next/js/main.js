@@ -2,7 +2,8 @@
 // bar, the theme toggle and the sidebar. A section shows its skeleton at once; the newest navigation
 // wins (older requests are cancelled), and Back returns to the same scroll position.
 
-import { SCOPE_KEYS, api, href } from "./api.js";
+import { SCOPE_KEYS, api, href, without } from "./api.js";
+import { LIVE_URL, NEEDS_SERVER, SERVER_ONLY_KEYS, copyBanner, serverLink } from "./copy.js";
 import { h, present, repoName, skeleton } from "./dom.js";
 import { coverage } from "./coverage.js";
 import { failures } from "./failures.js";
@@ -61,7 +62,7 @@ async function loadFacts(fresh = false) {
     document.getElementById("footer").replaceChildren(
       `Quality Intelligence ${facts.health.version} · ${facts.health.runs} runs · `,
       facts.health.catalog_notice ? `${facts.health.catalog_notice} · ` : "",
-      h("a", { href: "/docs" }, "API documentation"));
+      serverLink("/docs", "API documentation"));
   }
 }
 
@@ -75,12 +76,18 @@ async function render(fresh = false) {
   const state = route();
   if (ALIASES[state.section]) return location.replace(`#/${ALIASES[state.section]}${location.hash.includes("?") ? `?${location.hash.split("?")[1]}` : ""}`);
   if (!PAGES[state.section]) return location.replace(href("overview", state.scope));
+  // The copy has no figures for free dates or one job: show the section without them, never a wrong total
+  if (LIVE_URL && state.section !== "test" && SERVER_ONLY_KEYS.some((key) => state.scope[key])) {
+    const params = new URLSearchParams(state.params);
+    for (const key of SERVER_ONLY_KEYS) params.delete(key);
+    return location.replace(`#/${state.section}${params.size ? `?${params}` : ""}`);
+  }
   const [title, page, nav] = PAGES[state.section];
   controller?.abort();
   controller = new AbortController();
 
   for (const link of document.querySelectorAll(".sidebar a[data-section]")) {
-    link.href = href(link.dataset.section, state.scope);
+    link.href = href(link.dataset.section, LIVE_URL ? without(state.scope, ...SERVER_ONLY_KEYS) : state.scope);
     if (link.dataset.section === nav) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
@@ -143,5 +150,12 @@ window.addEventListener("hashchange", (event) => {
   render();
 });
 setUpTheme();
+if (LIVE_URL) {
+  const banner = h("section", { class: "copy-banner", id: "copy-banner", role: "status", "aria-label": "Saved copy" });
+  document.querySelector(".topbar").after(banner);
+  copyBanner(banner); // not awaited: the report shows while the live server is checked
+  const classic = document.querySelector(".sidebar-quiet");
+  classic.replaceWith(h("span", { class: "sidebar-quiet server-only", title: NEEDS_SERVER }, [...classic.childNodes]));
+}
 await loadFacts();
 await render();

@@ -2,10 +2,13 @@
 // come from the recorded combinations (/api/report/options), so the bar never offers an empty one;
 // changing a parent drops child choices it does not have. Freshness of the data sits beside it.
 
+import { LIVE_URL, NEEDS_SERVER, serverLink } from "./copy.js";
 import { KIND_LABELS, formatDate, h, n, repoName } from "./dom.js";
 
 // Older than this, the latest collection is called stale (the live check allows 30 hours too)
 const STALE_HOURS = 30;
+// Controls that need the server are disabled in the static copy (docs/static-copy.md)
+const OFF = LIVE_URL ? { disabled: true, title: NEEDS_SERVER } : {};
 const LEVELS = ["repository", "kind", "browser", "environment"];
 // Phones: the filters fold behind a toggle; it stays open or closed across sections
 let expanded = false;
@@ -58,7 +61,7 @@ export function filterBar(state, facts, go, refresh) {
   const browsers = distinct(within(options, scope, ["repository", "kind"]).map((o) => o.browser));
   const environments = distinct(within(options, scope, ["repository", "kind", "browser"]).map((o) => o.environment));
   const date = (key) => {
-    const input = h("input", { type: "date", id: `filter-${key}`, value: scope[key] ?? "" });
+    const input = h("input", { type: "date", id: `filter-${key}`, value: scope[key] ?? "", ...OFF });
     input.addEventListener("change", () => change(key, input.value));
     return h("label", { class: "field field-date" }, h("span", { class: "field-label" }, LABELS[key]), input);
   };
@@ -106,7 +109,7 @@ export function filterBar(state, facts, go, refresh) {
 /** "Last collected … · complete" with Refresh; stale or incomplete collections are said plainly. */
 function freshness(facts, refresh) {
   const status = facts.status;
-  const button = h("button", { type: "button", class: "button-quiet", id: "refresh" }, "Refresh");
+  const button = h("button", { type: "button", class: "button-quiet", id: "refresh", ...OFF }, "Refresh");
   button.addEventListener("click", refresh);
   if (!status) return h("div", { class: "freshness" }, "Data freshness is unknown (status not available). ", button);
   const parts = [];
@@ -130,6 +133,6 @@ function freshness(facts, refresh) {
       ? h("details", { class: "notice notice-warning" }, h("summary", {}, warnings[0]),
           warnings.slice(1).map((w) => h("p", {}, w)),
           status.collection_problems?.length ? h("ul", {}, status.collection_problems.slice(0, 5).map((p) => h("li", {}, p))) : null,
-          h("p", {}, h("a", { href: "/classic/#/collection" }, "Open the collection page")))
+          h("p", {}, serverLink("/classic/#/collection", "Open the collection page")))
       : null);
 }

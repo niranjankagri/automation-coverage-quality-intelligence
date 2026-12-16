@@ -624,3 +624,14 @@ h1, h2, h3, .eyebrow, .kpi-label, .feature-name, .browser-card-top strong, .suit
 .suite-row:last-child { border: 1px solid var(--line); padding-bottom: 12px; }
 .suite-row:hover { background: var(--surface-3); }
 .suites { gap: 8px; }
+
+/* The static copy (docs/static-copy.md): the state of the live server, and what is switched off */
+.copy-banner { padding: 12px 20px; background: var(--surface-2); color: var(--ink); border-bottom: 1px solid var(--line); font-size: 14px; }
+.copy-banner p { max-width: 1180px; margin: 0 auto; line-height: 1.5; }
+.copy-banner a { color: var(--accent); font-weight: 600; }
+.copy-banner .button-quiet { min-height: 30px; margin-left: 4px; }
+.copy-banner[data-state="down"], .copy-banner[data-state="waiting"] { background: var(--error-soft); border-color: color-mix(in srgb, var(--error) 35%, var(--line)); }
+.copy-banner[data-state="up"] { background: var(--passed-soft); }
+.server-only { cursor: not-allowed; text-decoration: underline dotted; }
+.sidebar .server-only { display: inline-flex; align-items: center; gap: 8px; }
+.button-quiet:disabled, .field input:disabled { cursor: not-allowed; background: var(--surface-2); color: var(--muted); }

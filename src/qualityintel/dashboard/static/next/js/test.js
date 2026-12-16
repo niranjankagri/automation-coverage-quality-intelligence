@@ -4,6 +4,7 @@
 // apart; evidence that was not collected is said to be missing, not left out silently.
 
 import { api, href, query } from "./api.js";
+import { serverLink } from "./copy.js";
 import { badge, clock, contextLine, emptyState, formatDate, h, loadMore, n, repoName } from "./dom.js";
 
 const TABS = [["execution", "Selected execution"], ["history", "History"], ["browsers", "Browser comparison"], ["evidence", "Evidence"]];
@@ -35,7 +36,7 @@ export async function testDetails(state, { signal }) {
 
   const panels = {
     execution: () => executionPanel(selected, everywhere),
-    history: () => historyPanel(key, selected, context, everywhere.executions),
+    history: () => [omittedNote(everywhere.omitted), historyPanel(key, selected, context, everywhere.executions)],
     browsers: () => browsersPanel(key, selected, everywhere.executions),
     evidence: () => evidencePanel(selected),
   };
@@ -93,13 +94,18 @@ function executionPanel(e, history) {
       h("dt", {}, "Retries in this run"), h("dd", {}, n(e.retries)),
       h("dt", {}, "Started"), h("dd", {}, formatDate(e.started_at)),
       h("dt", {}, "Framework"), h("dd", {}, e.context.framework ?? "not recorded"),
-      h("dt", {}, "Run"), h("dd", {}, h("a", { href: `/classic/#/run/${encodeURIComponent(e.run_id)}` }, e.run_id.slice(0, 12)))),
+      h("dt", {}, "Run"), h("dd", {}, serverLink(`/classic/#/run/${encodeURIComponent(e.run_id)}`, e.run_id.slice(0, 12)))),
     h("h3", {}, "Requirements"),
     history.requirements.length
       ? h("p", {}, history.requirements.map((id, i) => [i ? ", " : null, h("a", { href: href("requirement", {}, { id }) }, id)]))
       : h("p", { class: "sub" }, history.test_cases.length ? `Test case(s) ${history.test_cases.join(", ")} link no requirement.` : "Not mapped: no requirement is linked to this test."),
   ];
 }
+
+/** The static copy keeps the newest executions per context only; say how many are missing. */
+const omittedNote = (omitted) => (omitted
+  ? h("p", { class: "notice", id: "omitted" }, `This saved copy keeps the newest executions of each context; ${n(omitted)} older one(s) are only on the live server, so the counts below are of the kept ones.`)
+  : null);
 
 function historyPanel(key, selected, context, all) {
   const pattern = (list) => h("ol", { class: "pattern", "aria-label": `${list.filter((e) => e.outcome === "passed").length} passed of ${list.length}, oldest first` },
