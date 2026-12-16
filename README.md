@@ -18,10 +18,9 @@ Every number is a documented formula with its counts (`90.5 % (38/42)`), every g
 wrote down, while broken or missing test results can never slip through as a pass.
 
 **Live:** <https://niranjankagri.github.io/automation-coverage-quality-intelligence/>: the results the
-daily collection gathers from the 35 test repositories of my portfolio. The address opens the
-[live dashboard](https://quality-intelligence-0ur1.onrender.com) when its free server runs, and a saved
-copy of the report, updated every day, when it is down ([static copy](docs/static-copy.md),
-[deployment](docs/deployment.md)).
+daily collection gathers from the 35 test repositories of my portfolio. The page shows live data while
+its free server runs, and a saved copy, updated every day, while it is down
+([how](docs/static-copy.md), [deployment](docs/deployment.md)).
 
 It runs no tests and replaces no framework; it complements the automation projects in my
 [portfolio](https://niranjankagri.github.io).

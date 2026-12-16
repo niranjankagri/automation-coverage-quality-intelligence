@@ -3,7 +3,7 @@
 // wins (older requests are cancelled), and Back returns to the same scroll position.
 
 import { SCOPE_KEYS, api, href, without } from "./api.js";
-import { LIVE_URL, NEEDS_SERVER, SERVER_ONLY_KEYS, copyBanner, serverLink } from "./copy.js";
+import { LIVE_URL, SERVER_ONLY_KEYS, copyBanner, serverLink, showsSavedCopy } from "./copy.js";
 import { h, present, repoName, skeleton } from "./dom.js";
 import { coverage } from "./coverage.js";
 import { failures } from "./failures.js";
@@ -37,6 +37,9 @@ const facts = {};
 let rendering = 0;
 let controller = null;
 let previous = "";
+let loading = 0;
+// The last address that lost its dates or job because the saved copy has no figures for them
+let dropped = null;
 
 /** The current route: section, its own parameters and the scope. */
 function route() {
@@ -53,8 +56,10 @@ function go(scope) {
 }
 
 async function loadFacts(fresh = false) {
+  const mine = ++loading;
   const [options, status, health] = await Promise.allSettled([
     api("/api/report/options", { fresh }), api("/api/status", { fresh }), api("/api/health", { fresh })]);
+  if (mine !== loading) return; // asked again meanwhile, e.g. because the live server was lost
   facts.options = options.value;
   facts.status = status.value;
   facts.health = health.value;
@@ -77,17 +82,18 @@ async function render(fresh = false) {
   if (ALIASES[state.section]) return location.replace(`#/${ALIASES[state.section]}${location.hash.includes("?") ? `?${location.hash.split("?")[1]}` : ""}`);
   if (!PAGES[state.section]) return location.replace(href("overview", state.scope));
   // The copy has no figures for free dates or one job: show the section without them, never a wrong total
-  if (LIVE_URL && state.section !== "test" && SERVER_ONLY_KEYS.some((key) => state.scope[key])) {
+  if (showsSavedCopy() && state.section !== "test" && SERVER_ONLY_KEYS.some((key) => state.scope[key])) {
     const params = new URLSearchParams(state.params);
     for (const key of SERVER_ONLY_KEYS) params.delete(key);
-    return location.replace(`#/${state.section}${params.size ? `?${params}` : ""}`);
+    dropped = { asked: location.hash, shown: `#/${state.section}${params.size ? `?${params}` : ""}` };
+    return location.replace(dropped.shown);
   }
   const [title, page, nav] = PAGES[state.section];
   controller?.abort();
   controller = new AbortController();
 
   for (const link of document.querySelectorAll(".sidebar a[data-section]")) {
-    link.href = href(link.dataset.section, LIVE_URL ? without(state.scope, ...SERVER_ONLY_KEYS) : state.scope);
+    link.href = href(link.dataset.section, showsSavedCopy() ? without(state.scope, ...SERVER_ONLY_KEYS) : state.scope);
     if (link.dataset.section === nav) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
@@ -151,11 +157,18 @@ window.addEventListener("hashchange", (event) => {
 });
 setUpTheme();
 if (LIVE_URL) {
-  const banner = h("section", { class: "copy-banner", id: "copy-banner", role: "status", "aria-label": "Saved copy" });
+  const banner = h("section", { class: "copy-banner", id: "copy-banner", role: "status", "aria-label": "Live or saved data" });
   document.querySelector(".topbar").after(banner);
-  copyBanner(banner); // not awaited: the report shows while the live server is checked
-  const classic = document.querySelector(".sidebar-quiet");
-  classic.replaceWith(h("span", { class: "sidebar-quiet server-only", title: NEEDS_SERVER }, [...classic.childNodes]));
+  // Not awaited: the report shows saved data while the live server is checked
+  copyBanner(banner, async () => {
+    const { asked, shown } = dropped ?? {};
+    dropped = null;
+    await loadFacts(true);
+    // With live data a bookmark gets its dates back, unless the reader has moved on
+    if (!showsSavedCopy() && shown === location.hash) location.replace(asked);
+    else await render(true);
+  });
+  document.querySelector(".sidebar-quiet").remove(); // the classic dashboard is a page of the server
 }
 await loadFacts();
 await render();
