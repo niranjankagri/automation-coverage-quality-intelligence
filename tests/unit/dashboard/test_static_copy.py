@@ -141,7 +141,7 @@ def test_the_page_works_below_any_path_and_names_the_live_server() -> None:
     page = copy_page("https://qi.example")
 
     assert 'src="/' not in page
-    assert page.count('href="/') == 1  # the classic dashboard, removed by main.js
+    assert page.count('href="/') == 1  # the classic dashboard, replaced by text in copy mode (copy.js)
     assert '<meta name="qi-live-url" content="https://qi.example">' in page
     assert "connect-src &#x27;self&#x27; https://qi.example;" in page
 
@@ -217,7 +217,7 @@ def test_export_reports_wrong_input(tmp_path: Path) -> None:
     assert main(missing) == EXIT_INPUT
 
 
-# ---- the live server's side: can the published page read the API? ----
+# ---- the live server's side: can the copy read /api/health? ----
 
 
 @pytest.mark.parametrize(
@@ -225,16 +225,15 @@ def test_export_reports_wrong_input(tmp_path: Path) -> None:
     [(True, None, "*"), (False, None, None), (True, ("qi", "correct horse battery"), None)],
     ids=["public", "not public", "login"],
 )
-def test_only_a_public_dashboard_lets_other_sites_read_its_api(
+def test_only_a_public_dashboard_lets_other_sites_read_its_health(
     snapshot: Snapshot, public: bool, credentials: tuple[str, str] | None, allowed: str | None
 ) -> None:
-    """In public mode and without a login only; pages and assets are never opened."""
+    """Without a login and in public mode only, and never the results themselves."""
     client = TestClient(create_app(LiveData(snapshot), credentials, public=public))
     if credentials is not None:
         client.auth = credentials
 
-    for path in ("/api/health", "/api/summary", "/api/report/overview"):
-        answer = client.get(path)
-        assert answer.status_code == 200
-        assert answer.headers.get("access-control-allow-origin") == allowed
-    assert "access-control-allow-origin" not in client.get("/").headers
+    health = client.get("/api/health")
+    assert health.status_code == 200
+    assert health.headers.get("access-control-allow-origin") == allowed
+    assert "access-control-allow-origin" not in client.get("/api/summary").headers

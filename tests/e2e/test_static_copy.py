@@ -104,7 +104,7 @@ def test_the_copy_says_the_server_is_down_and_switches_its_actions_off(tab: Page
         expect(tab.locator(control)).to_be_disabled()
     expect(report.link("Classic dashboard")).to_have_count(0)
     expect(report.link("API documentation")).to_have_count(0)
-    expect(tab.locator("#footer .server-only")).to_have_attribute("title", "Not part of this page")
+    expect(tab.locator(".sidebar .server-only")).to_have_attribute("title", re.compile("live server"))
     assert violations(tab) == []
 
 
@@ -148,79 +148,91 @@ def test_a_requirement_opens_and_an_unknown_one_says_so(tab: Page, down_url: str
     expect(tab.locator("main")).to_contain_text("Requirement NOPE-1 is not in the catalog.")
 
 
-def test_live_data_shows_on_the_same_address(tab: Page, up_url: str, live_url: str) -> None:
-    """One address for both: a running server's data appears in place, with its actions."""
+def test_a_running_server_is_opened_on_the_same_page(tab: Page, up_url: str, live_url: str) -> None:
+    """The address of the copy leads to the live dashboard whenever it answers."""
     tab.goto(f"{up_url}#/results?{EDGE_Q}")
 
-    expect(tab.locator("#copy-banner")).to_contain_text("Live data.")
-    expect(tab).to_have_url(f"{up_url}#/results?{EDGE_Q}")
-    with tab.expect_response(lambda response: "/api/status" in response.url):
-        tab.locator("#refresh").click()
-    for section, title in SECTIONS.items():
-        tab.goto(f"{up_url}#/{section}?{EDGE_Q}")
-        ReportPage(tab).wait_for_section(title)
-        expect(tab.locator(".error-box")).to_have_count(0)
-    assert tab.locator(f'a[href^="{live_url}"], a[href^="/"]').count() == 0  # no link leaves for the server
-    assert violations(tab) == []
-
-
-def test_a_bookmark_with_dates_keeps_them_with_live_data(tab: Page, up_url: str) -> None:
-    """The saved copy shown first drops the dates; live data brings them back."""
-    address = f"{up_url}#/results?{EDGE_Q}&since=2026-10-18&until=2026-10-19"
-    tab.goto(address)
-
-    expect(tab.locator("#copy-banner")).to_contain_text("Live data.")
-    expect(tab).to_have_url(address)
-    expect(tab.locator("#filter-since")).to_have_value("2026-10-18")
-
-
-def test_a_server_lost_during_the_visit_brings_the_saved_copy_back(
-    tab: Page, up_url: str, live_url: str
-) -> None:
-    """No error page: the section asked for is drawn from the saved copy, and the banner says why."""
-    tab.goto(up_url)
-    banner = tab.locator("#copy-banner")
-    expect(banner).to_contain_text("Live data.")
-
-    # What a suspended service answers: an error page that other sites may not read
-    tab.route(f"{live_url}/**", lambda route: route.fulfill(status=503, body="Service Suspended"))
-    tab.locator('.sidebar a[data-section="failures"]').click()
-
-    ReportPage(tab).wait_for_section("Failures & Stability")
-    expect(banner).to_contain_text("The live server is down.")
-    expect(tab.locator(".error-box")).to_have_count(0)
-    expect(tab.locator("#refresh")).to_be_disabled()
-
-    tab.unroute(f"{live_url}/**")
-    banner.get_by_role("button", name="Check again").click()
-    expect(banner).to_contain_text("Live data.")
+    expect(tab).to_have_url(f"{live_url}/#/results?{EDGE_Q}")
+    expect(tab.locator("#copy-banner")).to_have_count(0)
     expect(tab.locator("#refresh")).to_be_enabled()
 
 
-def test_the_saved_copy_can_be_kept_while_the_server_runs(tab: Page, up_url: str) -> None:
-    """``?copy`` shows the saved data and offers the live data."""
+def test_the_copy_can_be_kept_open_while_the_server_runs(tab: Page, up_url: str, live_url: str) -> None:
+    """``?copy`` stays, with a link to the live dashboard that follows the page shown."""
     tab.goto(f"{up_url}?copy#/trends")
-    banner = tab.locator("#copy-banner")
-    expect(banner).to_contain_text("The live server is running.")
-    expect(tab.locator("#refresh")).to_be_disabled()
+    expect(tab.locator("#copy-banner")).to_contain_text("The live server is running.")
+    tab.locator('.sidebar a[data-section="failures"]').click()
+    ReportPage(tab).wait_for_section("Failures & Stability")
 
-    banner.get_by_role("button", name="Show live data").click()
-    expect(banner).to_contain_text("Live data.")
-    expect(tab).to_have_url(f"{up_url}?copy#/trends")
+    tab.get_by_role("link", name="Open the live dashboard").click()
+    expect(tab).to_have_url(f"{live_url}/#/failures")
 
 
-def test_a_server_that_starts_slowly_does_not_change_the_page(tab: Page, up_url: str, live_url: str) -> None:
-    """After four seconds the reader is told, and later offered the live data."""
+def test_a_server_that_starts_slowly_is_opened_when_it_answers(tab: Page, up_url: str, live_url: str) -> None:
+    """The copy is readable meanwhile and says what will happen; then the live dashboard opens."""
 
     def slow(route: Route) -> None:
         """Answer like a free service that has to wake up."""
         tab.wait_for_timeout(6000)
         route.continue_()
 
-    tab.route(f"{live_url}/api/health", slow)
-    tab.goto(up_url)
+    tab.route(f"{live_url}/api/health", slow, times=1)  # only the check, not the live page itself
+    tab.goto(f"{up_url}#/trends")
 
+    expect(tab.locator("#copy-banner")).to_contain_text("has not answered yet", timeout=10_000)
+    assert tab.url.startswith(up_url)
+    expect(tab).to_have_url(f"{live_url}/#/trends", timeout=10_000)
+
+
+def test_the_live_dashboard_opens_with_the_dates_of_a_bookmark(tab: Page, up_url: str, live_url: str) -> None:
+    """The copy has to drop the dates, the live dashboard can show them."""
+    tab.goto(f"{up_url}#/results?{EDGE_Q}&since=2026-10-18&until=2026-10-19")
+
+    expect(tab).to_have_url(f"{live_url}/#/results?{EDGE_Q}&since=2026-10-18&until=2026-10-19")
+
+
+def test_dropping_the_dates_never_stops_the_way_to_the_live_dashboard(
+    tab: Page, up_url: str, live_url: str
+) -> None:
+    """The copy is drawn while the live page still loads: a changed address would cancel that (WebKit)."""
+    held: dict[str, list[Route]] = {"data": [], "live": []}
+
+    def hold(name: str, route: Route) -> None:
+        """Keep the request until its name is released."""
+        if name in held:
+            held[name].append(route)
+        else:
+            route.continue_()
+
+    def release(name: str) -> None:
+        """Let the kept requests and all later ones through."""
+        for route in held.pop(name):
+            route.continue_()
+
+    tab.route(re.compile(r"/qi/data/(?!manifest)"), lambda route: hold("data", route))
+    tab.route(f"{live_url}/", lambda route: hold("live", route))
+    tab.goto(f"{up_url}#/results?{EDGE_Q}&since=2026-10-18", wait_until="commit")
+    for _ in range(100):
+        if held["live"]:
+            break
+        tab.wait_for_timeout(50)
+    assert held["live"], "the live dashboard was not asked for"
+
+    release("data")  # only now the copy is drawn and would drop the dates
+    tab.wait_for_timeout(500)
+    release("live")
+
+    expect(tab).to_have_url(f"{live_url}/#/results?{EDGE_Q}&since=2026-10-18")
+
+
+def test_a_server_that_comes_back_is_opened_by_check_again(tab: Page, up_url: str, live_url: str) -> None:
+    """A suspended service answers without the permission for other sites, so it counts as down."""
+    suspended = f"{live_url}/api/health"
+    tab.route(suspended, lambda route: route.fulfill(status=503, body="Service Suspended"))
+    tab.goto(up_url)
     banner = tab.locator("#copy-banner")
-    expect(banner).to_contain_text("has not answered yet", timeout=10_000)
-    expect(banner).to_contain_text("The live server is running.", timeout=10_000)
-    expect(tab.locator("#refresh")).to_be_disabled()
+    expect(banner).to_contain_text("The live server is down.")
+
+    tab.unroute(suspended)
+    banner.get_by_role("button", name="Check again").click()
+    expect(tab).to_have_url(re.compile(re.escape(live_url)))
