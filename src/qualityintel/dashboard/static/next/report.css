@@ -633,4 +633,5 @@ h1, h2, h3, .eyebrow, .kpi-label, .feature-name, .browser-card-top strong, .suit
 .copy-banner[data-state="down"], .copy-banner[data-state="waiting"] { background: var(--error-soft); border-color: color-mix(in srgb, var(--error) 35%, var(--line)); }
 .copy-banner[data-state="up"] { background: var(--passed-soft); }
 .server-only { cursor: not-allowed; text-decoration: underline dotted; }
+.sidebar .server-only { display: inline-flex; align-items: center; gap: 8px; }
 .button-quiet:disabled, .field input:disabled { cursor: not-allowed; background: var(--surface-2); color: var(--muted); }

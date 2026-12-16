@@ -1,33 +1,23 @@
-// The published page (docs/static-copy.md): one address for live and saved data. On the server this
-// module does nothing. The published page names the live server (<meta name="qi-live-url">) and reads
-// its answers while it runs; otherwise they come from the files written by `qi export`, and what needs
-// the server is switched off and says why. The reader never leaves the page.
+// The static copy of the report (docs/static-copy.md). On the server this module does nothing. In the
+// copy the page names the live dashboard (<meta name="qi-live-url">), answers come from the files
+// written by `qi export`, and what needs the server is switched off and says why.
 
 import { formatDate, h } from "./dom.js";
 
-/** The live server's address on the published page; null on the server itself. */
+/** The live dashboard's address in the copy; null on the server. */
 export const LIVE_URL = document.querySelector('meta[name="qi-live-url"]')?.content ?? null;
-/** Why a control is switched off in the saved copy. */
 export const NEEDS_SERVER = "Needs the live server; not available in this saved copy";
-/** Why run details, the collection page and the API documentation are no links on the published page. */
-const ELSEWHERE = "Not part of this page";
 /** Scope parameters the copy has no files for: free dates, and single jobs. */
 export const SERVER_ONLY_KEYS = ["job", "since", "until"];
 
 const LEVELS = ["repository", "kind", "browser", "environment"];
 const COMMON = ["/api/report/options", "/api/status", "/api/health"];
-// Live data this quick is shown at once; later it is only offered, so the page never changes under a reader
-const SWITCH_WITHIN_MS = 4000;
+// After this long without an answer the banner says that the server may be starting
+const SLOW_AFTER_MS = 4000;
 // The free service takes about a minute to wake up
 const GIVE_UP_MS = 90000;
 
 let manifest = null;
-let live = false;
-/** What to do when the live server stops answering; set by copyBanner. */
-let lost = () => {};
-
-/** True while the page shows the saved copy (never on the server itself). */
-export const showsSavedCopy = () => LIVE_URL !== null && !live;
 
 async function file(path, options) {
   const response = await fetch(`data/${path}.json`, options);
@@ -72,12 +62,12 @@ export async function copyApi(path, signal) {
   return details;
 }
 
-/** A link to a page only the server has; on the published page plain text that says so. */
+/** A link to a page only the server has; in the copy plain text that says so. */
 export const serverLink = (path, ...children) => (LIVE_URL
-  ? h("span", { class: "server-only", title: ELSEWHERE }, children)
+  ? h("span", { class: "server-only", title: NEEDS_SERVER }, children)
   : h("a", { href: path }, children));
 
-/** True when the live server answers (a suspended or broken one fails the cross-origin check). */
+/** True when the live dashboard answers (a suspended or broken one fails the cross-origin check). */
 async function liveAnswers() {
   try {
     const response = await fetch(`${LIVE_URL}/api/health`, { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(GIVE_UP_MS) });
@@ -88,63 +78,36 @@ async function liveAnswers() {
 }
 
 /**
- * GET ``path`` from the server: this one, or on the published page the live one (its address never
- * shows). When the live server stops answering, the page goes back to the saved copy, and the request
- * counts as cancelled, because the page is drawn again.
+ * Fill ``box`` with the state of the live server, and open the live dashboard as soon as it answers, on
+ * the page ``hash()`` names; "?copy" in the address keeps the copy open.
  */
-export async function fromServer(path, options) {
-  if (!LIVE_URL) return fetch(path, options);
-  try {
-    const response = await fetch(`${LIVE_URL}${path}`, { ...options, credentials: "omit" });
-    if (response.status < 500) return response;
-  } catch (error) {
-    if (error.name === "AbortError") throw error;
-  }
-  if (live) {
-    live = false;
-    lost();
-  }
-  throw new DOMException("the live server stopped answering", "AbortError");
-}
-
-/**
- * Fill ``box`` with the state of the live server and choose the data of the page: a quick answer shows
- * live data at once, a late one only offers it. "?copy" in the address keeps the saved copy.
- * ``changed()`` draws the page again after a change between live and saved data.
- */
-export async function copyBanner(box, changed) {
+export async function copyBanner(box, hash) {
+  const liveHere = () => `${LIVE_URL}/${hash()}`;
   const say = (state, ...content) => {
     box.dataset.state = state;
     box.replaceChildren(h("p", {}, content));
   };
-  const button = (text, action) => {
-    const element = h("button", { type: "button", class: "button-quiet" }, text);
-    element.addEventListener("click", action);
-    return element;
-  };
   const date = await loadManifest().then((m) => ` of ${formatDate(m.generated_at)}`, () => "");
-  const off = "Actions that need the server are switched off: Refresh and the date filters. The copy is updated every day.";
-  const goLive = () => {
-    live = true;
-    say("up", h("strong", {}, "Live data. "), "The server is running; Refresh and the date filters work.");
-    changed();
-  };
-  const down = () => say("down", h("strong", {}, "The live server is down. "), `You see a saved copy${date}. ${off} `,
-    button("Check again", () => check(true)));
-  const check = async (asked) => {
-    const started = performance.now();
+  const off = "Actions that need the server are switched off: Refresh, the date filters, the classic dashboard (search, build comparison, pipelines, run details) and the API documentation. The copy is updated every day.";
+  const check = async () => {
     say("checking", h("strong", {}, `Saved copy${date}. `), "Checking whether the live server is running…");
     const slow = setTimeout(() => say("waiting", h("strong", {}, "The live server has not answered yet. "),
-      `It may be starting, which takes about a minute. Until then you see the saved copy${date}. ${off}`), SWITCH_WITHIN_MS);
+      `It may be starting, which takes about a minute; the live dashboard then opens by itself. Until then you see the saved copy${date}.`), SLOW_AFTER_MS);
     const up = await liveAnswers();
     clearTimeout(slow);
-    if (!up) down();
-    else if (asked || (performance.now() - started < SWITCH_WITHIN_MS && !new URLSearchParams(location.search).has("copy"))) goLive();
-    else say("up", h("strong", {}, "The live server is running. "), `You see the saved copy${date}. `, button("Show live data", goLive));
+    if (up && !new URLSearchParams(location.search).has("copy")) {
+      location.replace(liveHere());
+      return;
+    }
+    if (up) {
+      const open = h("a", { href: liveHere() }, "Open the live dashboard");
+      open.addEventListener("click", () => { open.href = liveHere(); }); // the page may have changed since
+      say("up", h("strong", {}, "The live server is running. "), open, ` You see the saved copy${date}.`);
+      return;
+    }
+    const again = h("button", { type: "button", class: "button-quiet" }, "Check again");
+    again.addEventListener("click", check);
+    say("down", h("strong", {}, "The live server is down. "), `You see a saved copy${date}. ${off} `, again);
   };
-  lost = () => {
-    down();
-    changed();
-  };
-  await check(false);
+  await check();
 }

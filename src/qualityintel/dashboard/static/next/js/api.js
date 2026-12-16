@@ -1,15 +1,15 @@
 // The report reads the same read-only JSON API as the classic dashboard (docs/dashboard.md). The
 // scope (repository, test type, browser, environment, dates) travels in every address and request.
 
-import { copyApi, fromServer, showsSavedCopy } from "./copy.js";
+import { LIVE_URL, copyApi } from "./copy.js";
 
 /** Scope parameters, in the order of the filter bar; ``job`` is set by drill-downs into one job. */
 export const SCOPE_KEYS = ["repository", "kind", "browser", "environment", "job", "since", "until"];
 
 /** GET ``path`` as JSON; a failed request throws with the server's message. */
 export async function api(path, { signal, fresh = false } = {}) {
-  if (showsSavedCopy()) return copyApi(path, signal); // files instead of a server
-  const response = await fromServer(path, { headers: { Accept: "application/json" }, signal, cache: fresh ? "no-store" : "default" });
+  if (LIVE_URL) return copyApi(path, signal); // the static copy has files instead of a server
+  const response = await fetch(path, { headers: { Accept: "application/json" }, signal, cache: fresh ? "no-store" : "default" });
   if (!response.ok) {
     let detail = response.statusText;
     try {
