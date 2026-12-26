@@ -7,6 +7,9 @@
 
 ## Unreleased
 
+- Live monitor: while the host has suspended the free service, check the static copy that visitors
+  get (readable, has results, recent) and pass with a warning, instead of failing every day for a
+  known state. An old copy, or any other outage, still fails.
 - Static copy of the report on GitHub Pages (`qi export`, `pages.yml`, docs/static-copy.md), rebuilt
   after every collection. It opens the live dashboard as soon as that answers; while the free server is down
   it shows the saved report, says so, and switches off what needs the server. A public dashboard

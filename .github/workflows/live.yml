@@ -43,4 +43,6 @@ jobs:
           case "$MAX_AGE" in
             ''|*[!0-9.]*) echo "max_collection_age must be a number of hours, got: $MAX_AGE"; exit 2;;
           esac
-          python tools/smoke.py "$LIVE_URL" --wait 180 --collected --max-collection-age "$MAX_AGE"
+          # While the host has suspended the free service, visitors get the static copy: check that
+          python tools/smoke.py "$LIVE_URL" --wait 180 --collected --max-collection-age "$MAX_AGE" \
+            --saved-copy "https://$GITHUB_REPOSITORY_OWNER.github.io/${GITHUB_REPOSITORY#*/}"
