@@ -9,6 +9,10 @@ headers, health, freshness, and that the API answers with data. Over https it al
 minute to start. ``--max-collection-age HOURS`` fails when the latest collection is older (the
 collection stopped, or the dashboard did not pick it up). A failed check prints what to look at:
 the daily live workflow fails, and GitHub notifies the repository owner (docs/operations.md).
+
+``--saved-copy URL`` names the static copy (docs/static-copy.md). When the host says that the free
+service is *suspended*, visitors get that copy, so the copy is checked instead: a recent one passes
+with a warning, an old or unreadable one fails. Every other outage still fails.
 """
 
 from __future__ import annotations
@@ -59,18 +63,45 @@ def _lower(items: Any) -> dict[str, str]:
     return {name.lower(): value for name, value in items}
 
 
-def wait_until_up(base: str, seconds: float) -> None:
-    """Retry /api/health until it answers or the time is up."""
+def suspended(status: int, headers: dict[str, str]) -> bool:
+    """True when Render itself says the service is suspended (not merely down, slow or broken)."""
+    return status == 503 and headers.get("x-render-routing", "").startswith("suspend")
+
+
+def wait_until_up(base: str, seconds: float) -> bool:
+    """Retry /api/health until it answers or the time is up; True when the host has suspended it."""
     deadline = time.monotonic() + seconds
     while True:
         try:
-            if get(f"{base}/api/health")[0] == 200:
-                return
+            status, headers, _ = get(f"{base}/api/health")
+            if status == 200:
+                return False
+            if suspended(status, headers):
+                return True  # waiting cannot wake it up
         except (urllib.error.URLError, TimeoutError, OSError):
             pass
         if time.monotonic() >= deadline:
-            return
+            return False
         time.sleep(5)
+
+
+def check_saved_copy(copy: str, max_age_hours: float) -> tuple[bool, str]:
+    """Whether the static copy is readable, has results and is recent."""
+    try:
+        status, _, body = get(f"{copy}/")
+        if status != 200 or b'name="qi-live-url"' not in body:
+            return False, f"page: HTTP {status}, or not the static copy"
+        status, _, body = get(f"{copy}/data/manifest.json")
+        if status != 200:
+            return False, f"manifest: HTTP {status}"
+        manifest = json.loads(body)
+        generated = datetime.fromisoformat(manifest["generated_at"].replace("Z", "+00:00"))
+        age = (datetime.now(UTC) - generated).total_seconds() / 3600
+        if not manifest["scopes"]:
+            return False, "the copy holds no results"
+    except (urllib.error.URLError, OSError, ValueError, TypeError, AttributeError, KeyError) as error:
+        return False, f"cannot be read: {error}"
+    return age <= max_age_hours, f"{age:.1f} h old, limit {max_age_hours:g} h"
 
 
 def checks(base: str, collected: bool, max_age_hours: float | None = None) -> list[tuple[str, bool, str]]:
@@ -343,9 +374,24 @@ def main(argv: list[str] | None = None) -> int:
         metavar="SHA",
         help="first wait (up to --wait seconds) until the service runs this commit: smoke the new deployment",
     )
+    parser.add_argument(
+        "--saved-copy",
+        metavar="URL",
+        help="static copy to check instead while the host has suspended the service",
+    )
     args = parser.parse_args(argv)
     base = args.url.rstrip("/")
-    wait_until_up(base, args.wait)
+    if wait_until_up(base, args.wait):
+        if not args.saved_copy or args.expect_commit:
+            print("FAIL  service running  (suspended by the host)")
+            print("      what to do: free hours used up? docs/deployment.md, Limits of the free plan")
+            return 1
+        passed, detail = check_saved_copy(args.saved_copy.rstrip("/"), args.max_collection_age or 30)
+        print("::warning::The live service is suspended by the host; visitors get the saved copy")
+        print(f"{'ok  ' if passed else 'FAIL'}  saved copy recent  ({detail})")
+        if not passed:
+            print("      what to do: open the Static copy and Collect CI results workflows (failed?)")
+        return 0 if passed else 1
     if args.expect_commit:
         reported = wait_for_commit(base, args.expect_commit, args.wait)
         if not reported or not (

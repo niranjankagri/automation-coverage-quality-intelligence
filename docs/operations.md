@@ -77,7 +77,10 @@ own run history is the alert.
 
 **Alerts.** The daily *Live dashboard* workflow (08:30 UTC) fails when the site is down, cannot
 reload, its latest collection is older than 30 hours, or 3 or more collections in 7 days were
-incomplete; every failed check prints what to look at. A failed workflow run is e-mailed by
+incomplete; every failed check prints what to look at. While Render has *suspended* the free service
+(its answer says so: `x-render-routing: suspend`), visitors get the [static copy](static-copy.md), so
+the workflow checks that copy instead: a copy within the same age limit passes with a warning, an old
+or unreadable one fails. Any other outage, also a 503 without that header, still fails. A failed workflow run is e-mailed by
 GitHub to the repository owner (for a scheduled run, the user who last changed its schedule),
 according to the owner's notification settings for Actions. To test that the alert arrives, run
 the workflow by hand with `max_collection_age` 0.01: it fails on purpose.
