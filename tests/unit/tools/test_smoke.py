@@ -79,6 +79,15 @@ def _hours_ago(hours: float) -> str:
     return (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
 
 
+def _status(hours: float, unresolved: int = 0) -> dict[str, Any]:
+    """The copy's status file: latest collection, incomplete collections still open, 13 in all."""
+    return {
+        "latest_collection_at": _hours_ago(hours),
+        "incomplete_collections_7d": 13,
+        "unresolved_incomplete_collections_7d": unresolved,
+    }
+
+
 def _suspended_with_copy(manifest: dict[str, Any], state: dict[str, Any]) -> Any:
     def fake_get(url: str) -> tuple[int, dict[str, str], bytes]:
         path = url.removeprefix(COPY).split("?", 1)[0]
@@ -121,11 +130,37 @@ def test_suspended_service_is_judged_by_its_saved_copy(
     Every merge rebuilds the copy, so its own age says nothing about a collection that stopped.
     """
     manifest = {"generated_at": _hours_ago(built), "scopes": scopes, "common": {"/api/status": STATUS_FILE}}
-    assert _judge_copy(manifest, {"latest_collection_at": _hours_ago(collected)}) == expected
+    assert _judge_copy(manifest, _status(collected)) == expected
     output = capsys.readouterr().out
     assert "::warning::" in output
     if scopes:
         assert f"collected {collected}.0 h ago" in output
+
+
+@pytest.mark.parametrize(("unresolved", "expected"), [(0, 0), (2, 0), (3, 1)])
+def test_saved_copy_with_repeated_incomplete_collections_fails(
+    unresolved: int, expected: int, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The live server's limit holds for the copy too: a recent copy can come from broken collections."""
+    manifest = {"generated_at": _hours_ago(1), "scopes": {"all": {}}, "common": {"/api/status": STATUS_FILE}}
+    assert _judge_copy(manifest, _status(1, unresolved)) == expected
+    output = capsys.readouterr().out
+    assert "ok    saved copy recent" in output
+    assert f"{unresolved} unresolved incomplete in 7 days (3 or more fail); 13 historical" in output
+    assert ("open the Collection page" in output) is bool(expected)
+
+
+@pytest.mark.parametrize("value", [None, "many"], ids=["no count", "not a number"])
+def test_saved_copy_without_an_incomplete_count_fails(
+    value: str | None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A copy that cannot say how many collections are incomplete is not taken for zero."""
+    state = _status(1)
+    del state["incomplete_collections_7d"]
+    state["unresolved_incomplete_collections_7d"] = value
+    manifest = {"generated_at": _hours_ago(1), "scopes": {"all": {}}, "common": {"/api/status": STATUS_FILE}}
+    assert _judge_copy(manifest, state) == 1
+    assert "FAIL" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

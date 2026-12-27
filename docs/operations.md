@@ -80,8 +80,10 @@ reload, its latest collection is older than 30 hours, or 3 or more collections i
 incomplete; every failed check prints what to look at. While Render has *suspended* the free service
 (its answer says so: `x-render-routing: suspend`), visitors get the [static copy](static-copy.md), so
 the workflow checks that copy instead: it passes with a warning when both the copy and the latest
-collection inside it are within the same age limit; an old or unreadable one fails. The copy's own age
-is not enough: every merge to main rebuilds it, also when the daily collection has stopped. Any other outage, also a 503 without that header, still fails. A failed workflow run is e-mailed by
+collection inside it are within the same age limit and fewer than 3 collections in 7 days are
+incomplete and unresolved; an unreadable copy, or one without these figures, fails. The copy's own age
+is not enough: every merge to main rebuilds it, also when the daily collection has stopped. Any other
+outage, also a 503 without that header, still fails. A failed workflow run is e-mailed by
 GitHub to the repository owner (for a scheduled run, the user who last changed its schedule),
 according to the owner's notification settings for Actions. To test that the alert arrives, run
 the workflow by hand with `max_collection_age` 0.01: it fails on purpose.
@@ -164,7 +166,7 @@ incomplete-collection warning as well.
 
 ## Operational collection recovery (1.2.1)
 
-The live monitor still fails at three unresolved incomplete collections in seven days. `/api/status` retains `incomplete_collections_7d` and all original problems; it additionally exposes `unresolved_incomplete_collections_7d`, `recovered_workflow_collections_7d`, and explicit `collection_resolutions`. A later **complete and successful** execution of the exact repository, workflow and nonempty branch resolves the operational alert only. Both start time and workflow run number must advance; a later successful attempt of the same pipeline also qualifies. Collection time alone, other branches/workflows, older successes, and complete-but-failed runs never qualify.
+The live monitor still fails at three unresolved incomplete collections in seven days. It applies the same limit to the static copy while the service is suspended. `/api/status` retains `incomplete_collections_7d` and all original problems; it additionally exposes `unresolved_incomplete_collections_7d`, `recovered_workflow_collections_7d`, and explicit `collection_resolutions`. A later **complete and successful** execution of the exact repository, workflow and nonempty branch resolves the operational alert only. Both start time and workflow run number must advance; a later successful attempt of the same pipeline also qualifies. Collection time alone, other branches/workflows, older successes, and complete-but-failed runs never qualify.
 
 This means the workflow has resumed producing complete evidence, **not** that missing historical executions were recovered. The Collection page and database retain every original incomplete record. The report shows the historical count and explains the recovery; no record is deleted or relabeled. Older deployed APIs without the new field still fail closed against the original count. The 30-hour freshness limit and threshold of three are unchanged. A stopped workflow can still fail freshness monitoring.
 

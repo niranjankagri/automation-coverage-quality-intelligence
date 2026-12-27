@@ -12,6 +12,8 @@
   known state. An old copy, or any other outage, still fails.
 - Live monitor: the saved copy must also hold a recent collection. Every merge rebuilds the copy, so
   a new copy of 48-hour-old results passed the 30-hour limit. A copy without a collection time fails.
+- Live monitor: 3 or more unresolved incomplete collections in 7 days fail for the saved copy too. While
+  the service was suspended, only the age of the copy was checked, so broken collections raised no alert.
 - Static copy of the report on GitHub Pages (`qi export`, `pages.yml`, docs/static-copy.md), rebuilt
   after every collection. It opens the live dashboard as soon as that answers; while the free server is down
   it shows the saved report, says so, and switches off what needs the server. A public dashboard
