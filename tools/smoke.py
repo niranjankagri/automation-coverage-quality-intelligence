@@ -12,7 +12,8 @@ the daily live workflow fails, and GitHub notifies the repository owner (docs/op
 
 ``--saved-copy URL`` names the static copy (docs/static-copy.md). When the host says that the free
 service is *suspended*, visitors get that copy, so the copy is checked instead: it passes with a
-warning when it was built and its results were collected recently; an old or unreadable one fails.
+warning when it was built and its results were collected recently and fewer than 3 collections of
+the last 7 days are incomplete and unresolved, the live server's limit; an unreadable one fails.
 Every other outage still fails.
 """
 
@@ -31,6 +32,7 @@ from typing import Any
 # What to look at when a check fails (docs/operations.md, Incidents)
 HINTS = {
     "data not stale": "the dashboard cannot reload its data: see last_error in /api/status, then the log",
+    "saved copy recent": "open the Static copy and Collect CI results workflows (failed?)",
     "collection recent": "no collection published lately: open the Collect CI results workflow (failed?)",
     "no repeated incomplete collections": "pipelines are being recorded incomplete: open the Collection page",
     "report UI answers": "the report page /next/ is missing: was static/next/ deployed? (docs/report-ui.md)",
@@ -38,6 +40,7 @@ HINTS = {
 }
 
 TIMEOUT = 30
+MAX_INCOMPLETE = 3  # unresolved incomplete collections in 7 days: this many fail
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 
 
@@ -91,36 +94,57 @@ def _age_hours(timestamp: str) -> float:
     return (datetime.now(UTC) - moment).total_seconds() / 3600
 
 
-def check_saved_copy(copy: str, max_age_hours: float) -> tuple[bool, str]:
-    """Whether the static copy is readable, has results, and both the copy and its results are recent.
+def incomplete_collections(state: dict[str, Any], historical: int) -> tuple[str, bool, str]:
+    """The limit for incomplete collections, the same for the live server and the saved copy.
+
+    An older API has no unresolved count: every historical one counts then.
+    """
+    incomplete = int(state.get("unresolved_incomplete_collections_7d", historical))
+    return (
+        "no repeated incomplete collections",
+        incomplete < MAX_INCOMPLETE,
+        f"{incomplete} unresolved incomplete in 7 days ({MAX_INCOMPLETE} or more fail); "
+        f"{historical} historical incomplete",
+    )
+
+
+def check_saved_copy(copy: str, max_age_hours: float) -> list[tuple[str, bool, str]]:
+    """Whether the copy is readable, has results, is recent, and comes from complete collections.
 
     Every merge to main rebuilds the copy from the published history, so a new copy can hold old
     results: the time of the latest collection counts as well, as it does for the live server.
+    A copy that does not say how many collections are incomplete fails, it is not taken for zero.
     """
+
+    def unusable(why: str) -> list[tuple[str, bool, str]]:
+        return [("saved copy recent", False, why)]
+
     try:
         status, _, body = get(f"{copy}/")
         if status != 200 or b'name="qi-live-url"' not in body:
-            return False, f"page: HTTP {status}, or not the static copy"
+            return unusable(f"page: HTTP {status}, or not the static copy")
         # A cached manifest could name a status file that the last deployment removed
         status, _, body = get(f"{copy}/data/manifest.json?check={time.time_ns()}")
         if status != 200:
-            return False, f"manifest: HTTP {status}"
+            return unusable(f"manifest: HTTP {status}")
         manifest = json.loads(body)
         built = _age_hours(manifest["generated_at"])
         if not manifest["scopes"]:
-            return False, "the copy holds no results"
+            return unusable("the copy holds no results")
         status, _, body = get(f"{copy}/data/{manifest['common']['/api/status']}.json")
         if status != 200:
-            return False, f"status of the copy: HTTP {status}"
-        latest = json.loads(body)["latest_collection_at"]
+            return unusable(f"status of the copy: HTTP {status}")
+        state = json.loads(body)
+        latest = state["latest_collection_at"]
         if not latest:
-            return False, "the copy has no collection recorded"
+            return unusable("the copy has no collection recorded")
         collected = _age_hours(latest)
+        incomplete = incomplete_collections(state, int(state["incomplete_collections_7d"]))
     except (urllib.error.URLError, OSError, ValueError, TypeError, AttributeError, KeyError) as error:
-        return False, f"cannot be read: {type(error).__name__}: {error}"
+        return unusable(f"cannot be read: {type(error).__name__}: {error}")
     recent = max(built, collected) <= max_age_hours
     ages = f"built {built:.1f} h ago, results collected {collected:.1f} h ago"
-    return recent, f"{ages}, limit {max_age_hours:g} h"
+    return [("saved copy recent", recent, f"{ages}, limit {max_age_hours:g} h"), incomplete]
 
 
 def checks(base: str, collected: bool, max_age_hours: float | None = None) -> list[tuple[str, bool, str]]:
@@ -286,16 +310,7 @@ def checks(base: str, collected: bool, max_age_hours: float | None = None) -> li
                 else "no collection recorded",
             )
         )
-        historical = int(state.get("incomplete_collections_7d") or 0)
-        incomplete = int(state.get("unresolved_incomplete_collections_7d", historical))
-        results.append(
-            (
-                "no repeated incomplete collections",
-                incomplete < 3,
-                f"{incomplete} unresolved incomplete in 7 days (3 or more fail); "
-                f"{historical} historical incomplete",
-            )
-        )
+        results.append(incomplete_collections(state, int(state.get("incomplete_collections_7d") or 0)))
     return results
 
 
@@ -379,6 +394,15 @@ def wait_for_commit(base: str, commit: str, seconds: float) -> str | None:
         time.sleep(15)
 
 
+def print_results(results: list[tuple[str, bool, str]]) -> int:
+    """Print one line per check, with what to look at when it failed; the exit code."""
+    for name, passed, detail in results:
+        print(f"{'ok  ' if passed else 'FAIL'}  {name}{f'  ({detail})' if detail else ''}")
+        if not passed and name in HINTS:
+            print(f"      what to do: {HINTS[name]}")
+    return 0 if all(passed for _, passed, _ in results) else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the checks and print one line per check."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -405,12 +429,9 @@ def main(argv: list[str] | None = None) -> int:
             print("FAIL  service running  (suspended by the host)")
             print("      what to do: free hours used up? docs/deployment.md, Limits of the free plan")
             return 1
-        passed, detail = check_saved_copy(args.saved_copy.rstrip("/"), args.max_collection_age or 30)
+        results = check_saved_copy(args.saved_copy.rstrip("/"), args.max_collection_age or 30)
         print("::warning::The live service is suspended by the host; visitors get the saved copy")
-        print(f"{'ok  ' if passed else 'FAIL'}  saved copy recent  ({detail})")
-        if not passed:
-            print("      what to do: open the Static copy and Collect CI results workflows (failed?)")
-        return 0 if passed else 1
+        return print_results(results)
     if args.expect_commit:
         reported = wait_for_commit(base, args.expect_commit, args.wait)
         if not reported or not (
@@ -439,11 +460,7 @@ def main(argv: list[str] | None = None) -> int:
         # not an uncaught traceback that hides the incident from the operator.
         print(f"FAIL  {base} cannot be checked: {error}")
         return 1
-    for name, passed, detail in results:
-        print(f"{'ok  ' if passed else 'FAIL'}  {name}{f'  ({detail})' if detail else ''}")
-        if not passed and name in HINTS:
-            print(f"      what to do: {HINTS[name]}")
-    return 0 if all(passed for _, passed, _ in results) else 1
+    return print_results(results)
 
 
 if __name__ == "__main__":
