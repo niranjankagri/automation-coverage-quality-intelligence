@@ -59,7 +59,7 @@ qi history restore backups/quality-2026-10-21.db --database .qi/quality.db --rep
 |---|---|---|
 | Liveness | `GET /api/health` | `200`, `"status": "ok"`, the expected numbers of requirements and runs |
 | Freshness | `GET /api/status` | `stale: false`, `last_error: null`, `latest_collection_at` within `QI_COLLECTION_HOURS` |
-| Static copy | `pages.yml` run page; `data/manifest.json` of the [copy](static-copy.md) | `generated_at` not older than 30 hours |
+| Static copy | `pages.yml` run page; `data/manifest.json` of the [copy](static-copy.md) | `generated_at`, and `latest_collection_at` of its `/api/status` file, not older than 30 hours |
 | Collection | Collection page, `collect.yml` run page | every repository *on time*, no incomplete pipelines in 7 days |
 | Data problems | `/api/status` `collection_problems`, the freshness bar | empty |
 
@@ -79,8 +79,9 @@ own run history is the alert.
 reload, its latest collection is older than 30 hours, or 3 or more collections in 7 days were
 incomplete; every failed check prints what to look at. While Render has *suspended* the free service
 (its answer says so: `x-render-routing: suspend`), visitors get the [static copy](static-copy.md), so
-the workflow checks that copy instead: a copy within the same age limit passes with a warning, an old
-or unreadable one fails. Any other outage, also a 503 without that header, still fails. A failed workflow run is e-mailed by
+the workflow checks that copy instead: it passes with a warning when both the copy and the latest
+collection inside it are within the same age limit; an old or unreadable one fails. The copy's own age
+is not enough: every merge to main rebuilds it, also when the daily collection has stopped. Any other outage, also a 503 without that header, still fails. A failed workflow run is e-mailed by
 GitHub to the repository owner (for a scheduled run, the user who last changed its schedule),
 according to the owner's notification settings for Actions. To test that the alert arrives, run
 the workflow by hand with `max_collection_age` 0.01: it fails on purpose.

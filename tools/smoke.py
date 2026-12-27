@@ -11,8 +11,9 @@ collection stopped, or the dashboard did not pick it up). A failed check prints 
 the daily live workflow fails, and GitHub notifies the repository owner (docs/operations.md).
 
 ``--saved-copy URL`` names the static copy (docs/static-copy.md). When the host says that the free
-service is *suspended*, visitors get that copy, so the copy is checked instead: a recent one passes
-with a warning, an old or unreadable one fails. Every other outage still fails.
+service is *suspended*, visitors get that copy, so the copy is checked instead: it passes with a
+warning when it was built and its results were collected recently; an old or unreadable one fails.
+Every other outage still fails.
 """
 
 from __future__ import annotations
@@ -85,23 +86,41 @@ def wait_until_up(base: str, seconds: float) -> bool:
         time.sleep(5)
 
 
+def _age_hours(timestamp: str) -> float:
+    moment = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+    return (datetime.now(UTC) - moment).total_seconds() / 3600
+
+
 def check_saved_copy(copy: str, max_age_hours: float) -> tuple[bool, str]:
-    """Whether the static copy is readable, has results and is recent."""
+    """Whether the static copy is readable, has results, and both the copy and its results are recent.
+
+    Every merge to main rebuilds the copy from the published history, so a new copy can hold old
+    results: the time of the latest collection counts as well, as it does for the live server.
+    """
     try:
         status, _, body = get(f"{copy}/")
         if status != 200 or b'name="qi-live-url"' not in body:
             return False, f"page: HTTP {status}, or not the static copy"
-        status, _, body = get(f"{copy}/data/manifest.json")
+        # A cached manifest could name a status file that the last deployment removed
+        status, _, body = get(f"{copy}/data/manifest.json?check={time.time_ns()}")
         if status != 200:
             return False, f"manifest: HTTP {status}"
         manifest = json.loads(body)
-        generated = datetime.fromisoformat(manifest["generated_at"].replace("Z", "+00:00"))
-        age = (datetime.now(UTC) - generated).total_seconds() / 3600
+        built = _age_hours(manifest["generated_at"])
         if not manifest["scopes"]:
             return False, "the copy holds no results"
+        status, _, body = get(f"{copy}/data/{manifest['common']['/api/status']}.json")
+        if status != 200:
+            return False, f"status of the copy: HTTP {status}"
+        latest = json.loads(body)["latest_collection_at"]
+        if not latest:
+            return False, "the copy has no collection recorded"
+        collected = _age_hours(latest)
     except (urllib.error.URLError, OSError, ValueError, TypeError, AttributeError, KeyError) as error:
-        return False, f"cannot be read: {error}"
-    return age <= max_age_hours, f"{age:.1f} h old, limit {max_age_hours:g} h"
+        return False, f"cannot be read: {type(error).__name__}: {error}"
+    recent = max(built, collected) <= max_age_hours
+    ages = f"built {built:.1f} h ago, results collected {collected:.1f} h ago"
+    return recent, f"{ages}, limit {max_age_hours:g} h"
 
 
 def checks(base: str, collected: bool, max_age_hours: float | None = None) -> list[tuple[str, bool, str]]:

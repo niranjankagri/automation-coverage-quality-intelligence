@@ -72,34 +72,80 @@ SUSPENDED = (503, {"x-render-routing": "suspend"}, b"Service Suspended")
 COPY = "https://copy.example"
 
 
-def _suspended_with_copy(generated_at: str, scopes: dict[str, object]) -> Any:
+STATUS_FILE = "0123456789abcdef"
+
+
+def _hours_ago(hours: float) -> str:
+    return (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
+
+
+def _suspended_with_copy(manifest: dict[str, Any], state: dict[str, Any]) -> Any:
     def fake_get(url: str) -> tuple[int, dict[str, str], bytes]:
+        path = url.removeprefix(COPY).split("?", 1)[0]
         if url == f"{COPY}/":
             return 200, {}, b'<meta name="qi-live-url" content="https://live.example">'
-        if url == f"{COPY}/data/manifest.json":
-            return 200, {}, json.dumps({"generated_at": generated_at, "scopes": scopes}).encode()
-        return SUSPENDED
+        if url.startswith(COPY) and path == "/data/manifest.json":
+            return 200, {}, json.dumps(manifest).encode()
+        if url.startswith(COPY) and path == f"/data/{STATUS_FILE}.json":
+            return 200, {}, json.dumps(state).encode()
+        return (404, {}, b"") if url.startswith(COPY) else SUSPENDED
 
     return fake_get
 
 
-@pytest.mark.parametrize(
-    ("age_hours", "scopes", "expected"),
-    [(5, {"all": {}}, 0), (31, {"all": {}}, 1), (5, {}, 1)],
-    ids=["recent", "old", "no results"],
-)
-def test_suspended_service_is_judged_by_its_saved_copy(
-    age_hours: int, scopes: dict[str, object], expected: int, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Visitors get the copy then: only a recent one with results passes, and never silently."""
-    generated = (datetime.now(UTC) - timedelta(hours=age_hours)).isoformat()
+def _judge_copy(manifest: dict[str, Any], state: dict[str, Any]) -> int:
     with (
-        patch.object(smoke, "get", side_effect=_suspended_with_copy(generated, scopes)),
+        patch.object(smoke, "get", side_effect=_suspended_with_copy(manifest, state)),
         patch.object(smoke.time, "sleep", side_effect=AssertionError("waiting cannot end a suspension")),
     ):
         arguments = ["https://live.example", "--wait", "180", "--max-collection-age", "30"]
-        assert smoke.main([*arguments, "--saved-copy", COPY]) == expected
-    assert "::warning::" in capsys.readouterr().out
+        return int(smoke.main([*arguments, "--saved-copy", COPY]))
+
+
+@pytest.mark.parametrize(
+    ("built", "collected", "scopes", "expected"),
+    [
+        (5, 5, {"all": {}}, 0),
+        (31, 31, {"all": {}}, 1),
+        (1, 48, {"all": {}}, 1),
+        (31, 5, {"all": {}}, 1),
+        (5, 5, {}, 1),
+    ],
+    ids=["recent", "old", "rebuilt from old results", "not rebuilt", "no results"],
+)
+def test_suspended_service_is_judged_by_its_saved_copy(
+    built: int, collected: int, scopes: dict[str, object], expected: int, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Visitors get the copy then: only recent results in a recent copy pass, and never silently.
+
+    Every merge rebuilds the copy, so its own age says nothing about a collection that stopped.
+    """
+    manifest = {"generated_at": _hours_ago(built), "scopes": scopes, "common": {"/api/status": STATUS_FILE}}
+    assert _judge_copy(manifest, {"latest_collection_at": _hours_ago(collected)}) == expected
+    output = capsys.readouterr().out
+    assert "::warning::" in output
+    if scopes:
+        assert f"collected {collected}.0 h ago" in output
+
+
+@pytest.mark.parametrize(
+    ("common", "state"),
+    [
+        ({}, {}),
+        ({"/api/status": "missing"}, {}),
+        ({"/api/status": STATUS_FILE}, {}),
+        ({"/api/status": STATUS_FILE}, {"latest_collection_at": None}),
+        ({"/api/status": STATUS_FILE}, {"latest_collection_at": "not-a-date"}),
+    ],
+    ids=["no status in the manifest", "status file missing", "no time", "never collected", "bad time"],
+)
+def test_saved_copy_without_a_collection_time_fails(
+    common: dict[str, str], state: dict[str, Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A recent copy that cannot say when its results were collected is not accepted as recent."""
+    manifest = {"generated_at": _hours_ago(1), "scopes": {"all": {}}, "common": common}
+    assert _judge_copy(manifest, state) == 1
+    assert "FAIL" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
