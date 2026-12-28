@@ -119,11 +119,27 @@ def _judge_copy(manifest: dict[str, Any], state: dict[str, Any]) -> int:
         (1, 48, {"all": {}}, 1),
         (31, 5, {"all": {}}, 1),
         (5, 5, {}, 1),
+        (-2, 5, {"all": {}}, 1),
+        (5, -2, {"all": {}}, 1),
+        (-0.05, -0.05, {"all": {}}, 0),
     ],
-    ids=["recent", "old", "rebuilt from old results", "not rebuilt", "no results"],
+    ids=[
+        "recent",
+        "old",
+        "rebuilt from old results",
+        "not rebuilt",
+        "no results",
+        "built in the future",
+        "collected in the future",
+        "clock 3 minutes behind",
+    ],
 )
 def test_suspended_service_is_judged_by_its_saved_copy(
-    built: int, collected: int, scopes: dict[str, object], expected: int, capsys: pytest.CaptureFixture[str]
+    built: float,
+    collected: float,
+    scopes: dict[str, object],
+    expected: int,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Visitors get the copy then: only recent results in a recent copy pass, and never silently.
 
@@ -134,7 +150,9 @@ def test_suspended_service_is_judged_by_its_saved_copy(
     output = capsys.readouterr().out
     assert "::warning::" in output
     if scopes:
-        assert f"collected {collected}.0 h ago" in output
+        assert "results collected " in output
+        if collected >= 1:
+            assert f"collected {collected:.1f} h ago" in output
 
 
 @pytest.mark.parametrize(("unresolved", "expected"), [(0, 0), (2, 0), (3, 1)])
@@ -247,3 +265,21 @@ def test_collection_monitor_uses_unresolved_count_and_legacy_fallback(
     result = next(check for check in checks if check[0] == "no repeated incomplete collections")
     assert result[1] is expected
     assert "13 historical incomplete" in result[2]
+
+
+@pytest.mark.parametrize(
+    ("hours", "expected"),
+    [(5, True), (30.5, False), (-0.05, True), (-2, False), (-24 * 365, False)],
+    ids=["recent", "old", "clock 3 minutes behind", "2 hours ahead", "a year ahead"],
+)
+def test_live_collection_time_must_be_recent_and_not_in_the_future(hours: float, expected: bool) -> None:
+    """A time in the future is wrong data: it would count as recent until that day has passed."""
+
+    def fake_get(url: str) -> tuple[int, dict[str, str], bytes]:
+        if url.endswith("/api/status"):
+            return 200, {}, json.dumps(_status(hours)).encode()
+        return 404, {}, b""
+
+    with patch.object(smoke, "get", side_effect=fake_get):
+        found = {name: passed for name, passed, _ in smoke.checks("http://live", False, 30)}
+    assert found["collection recent"] is expected

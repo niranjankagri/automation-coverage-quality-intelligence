@@ -209,8 +209,10 @@ repository = "niranjankagri/playwright-typescript-framework"
 workflow = "ci.yml"
 context = { framework = "playwright", environment = "ci", platform = "linux" }
 # JSON report artifacts exist from its PR #6 (merged 2026-10-26T06:44:21Z); runs before that
-# were collected from junit-<project> and stay in the history with the same test keys
-since = 2026-10-26T06:44:21Z
+# were collected from junit-<project> and stay in the history with the same test keys.
+# playwright-json-visual exists from its PR #17 (merged 2026-12-07T07:24:37Z); runs before that
+# were collected with the other four jobs and stay in the history
+since = 2026-12-07T07:24:37Z
 
 [[producer.job]]
 name = "api"
@@ -234,6 +236,13 @@ name = "webkit"
 artifact = "playwright-json-webkit"
 path = "."
 context = { browser = "webkit" }
+
+# Screenshot comparisons, in Chromium only (project "visual")
+[[producer.job]]
+name = "visual"
+artifact = "playwright-json-visual"
+path = "."
+context = { browser = "chromium" }
 
 [[producer]]
 repository = "niranjankagri/playwright-framework"

@@ -42,7 +42,7 @@ artifact `junit-<job>`, holding nothing else, and the producer names it with `pa
 four first producers keep the layouts they already had. `framework` is the runner that wrote the
 results (testng, junit5, playwright, vitest, node-test, k6, cucumber, pytest, ...).
 
-**Producers today**: 35 repositories, 36 workflows, 85 jobs. Each layout was checked against a
+**Producers today**: 35 repositories, 36 workflows, 86 jobs. Each layout was checked against a
 real run, and the first collected run of each against its CI log (same number of tests and
 outcomes):
 
@@ -54,7 +54,7 @@ outcomes):
 | cypress-typescript-framework | `ci.yml` | api, ui-chrome, ui-firefox, ui-edge, component | mochawesome HTML |
 | robot-framework-automation | `ci.yml` | ui-chrome, ui-firefox | JUnit XML (`--xunit`) |
 | automation-coverage-quality-intelligence | `ci.yml` (this repository) | unit, e2e-chromium, e2e-firefox, e2e-webkit | JUnit XML |
-| playwright-typescript-framework | `ci.yml` | api, chromium, firefox, webkit | JUnit XML |
+| playwright-typescript-framework | `ci.yml` | api, chromium, firefox, webkit, visual | Playwright JSON |
 | playwright-framework | `tests.yml` | chromium, firefox, webkit | Surefire XML |
 | appium-framework | `tests.yml` | android (emulator) | Surefire XML |
 | api-automation, jsonplaceholder-auto | `tests.yml` | api / tests | Surefire XML |
