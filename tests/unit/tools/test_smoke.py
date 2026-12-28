@@ -102,12 +102,15 @@ def _suspended_with_copy(manifest: dict[str, Any], state: dict[str, Any]) -> Any
     return fake_get
 
 
-def _judge_copy(manifest: dict[str, Any], state: dict[str, Any]) -> int:
+LIMIT = ("--max-collection-age", "30")
+
+
+def _judge_copy(manifest: dict[str, Any], state: dict[str, Any], *limit: str) -> int:
     with (
         patch.object(smoke, "get", side_effect=_suspended_with_copy(manifest, state)),
         patch.object(smoke.time, "sleep", side_effect=AssertionError("waiting cannot end a suspension")),
     ):
-        arguments = ["https://live.example", "--wait", "180", "--max-collection-age", "30"]
+        arguments = ["https://live.example", "--wait", "180", *limit]
         return int(smoke.main([*arguments, "--saved-copy", COPY]))
 
 
@@ -146,7 +149,7 @@ def test_suspended_service_is_judged_by_its_saved_copy(
     Every merge rebuilds the copy, so its own age says nothing about a collection that stopped.
     """
     manifest = {"generated_at": _hours_ago(built), "scopes": scopes, "common": {"/api/status": STATUS_FILE}}
-    assert _judge_copy(manifest, _status(collected)) == expected
+    assert _judge_copy(manifest, _status(collected), *LIMIT) == expected
     output = capsys.readouterr().out
     assert "::warning::" in output
     if scopes:
@@ -155,13 +158,36 @@ def test_suspended_service_is_judged_by_its_saved_copy(
             assert f"collected {collected:.1f} h ago" in output
 
 
+@pytest.mark.parametrize(
+    ("limit", "hours", "expected", "shown"),
+    [
+        (["--max-collection-age", "0"], 5, 1, "limit 0 h"),
+        (["--max-collection-age", "0.5"], 1, 1, "limit 0.5 h"),
+        ([], 5, 0, "limit 30 h"),
+        ([], 31, 1, "limit 30 h"),
+    ],
+    ids=["zero is a limit", "half an hour", "default, recent", "default, old"],
+)
+def test_saved_copy_uses_the_given_limit(
+    limit: list[str], hours: float, expected: int, shown: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Only a missing limit means the default: 0 was taken for missing and passed results of 29 hours."""
+    manifest = {
+        "generated_at": _hours_ago(hours),
+        "scopes": {"all": {}},
+        "common": {"/api/status": STATUS_FILE},
+    }
+    assert _judge_copy(manifest, _status(hours), *limit) == expected
+    assert shown in capsys.readouterr().out
+
+
 @pytest.mark.parametrize(("unresolved", "expected"), [(0, 0), (2, 0), (3, 1)])
 def test_saved_copy_with_repeated_incomplete_collections_fails(
     unresolved: int, expected: int, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The live server's limit holds for the copy too: a recent copy can come from broken collections."""
     manifest = {"generated_at": _hours_ago(1), "scopes": {"all": {}}, "common": {"/api/status": STATUS_FILE}}
-    assert _judge_copy(manifest, _status(1, unresolved)) == expected
+    assert _judge_copy(manifest, _status(1, unresolved), *LIMIT) == expected
     output = capsys.readouterr().out
     assert "ok    saved copy recent" in output
     assert f"{unresolved} unresolved incomplete in 7 days (3 or more fail); 13 historical" in output
@@ -177,7 +203,7 @@ def test_saved_copy_without_an_incomplete_count_fails(
     del state["incomplete_collections_7d"]
     state["unresolved_incomplete_collections_7d"] = value
     manifest = {"generated_at": _hours_ago(1), "scopes": {"all": {}}, "common": {"/api/status": STATUS_FILE}}
-    assert _judge_copy(manifest, state) == 1
+    assert _judge_copy(manifest, state, *LIMIT) == 1
     assert "FAIL" in capsys.readouterr().out
 
 
@@ -197,7 +223,7 @@ def test_saved_copy_without_a_collection_time_fails(
 ) -> None:
     """A recent copy that cannot say when its results were collected is not accepted as recent."""
     manifest = {"generated_at": _hours_ago(1), "scopes": {"all": {}}, "common": common}
-    assert _judge_copy(manifest, state) == 1
+    assert _judge_copy(manifest, state, *LIMIT) == 1
     assert "FAIL" in capsys.readouterr().out
 
 

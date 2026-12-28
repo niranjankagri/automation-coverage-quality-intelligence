@@ -14,6 +14,8 @@
   a new copy of 48-hour-old results passed the 30-hour limit. A copy without a collection time fails.
 - Live monitor: a build or collection time more than 5 minutes in the future fails, for the live
   server and the saved copy. It had a negative age, which is below every limit, so it passed as recent.
+- Live monitor: `--max-collection-age 0` is a limit of 0 hours for the saved copy too. It was taken for
+  "not given" and became 30 hours.
 - Collect the visual tests of playwright-typescript-framework (Playwright JSON, artifact
   `playwright-json-visual`, from its PR #17): 35 repositories, 86 jobs.
 - Live monitor: 3 or more unresolved incomplete collections in 7 days fail for the saved copy too. While

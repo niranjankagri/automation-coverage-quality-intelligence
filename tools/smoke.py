@@ -41,6 +41,7 @@ HINTS = {
 }
 
 TIMEOUT = 30
+DEFAULT_MAX_AGE_HOURS = 30.0  # for the saved copy, when no --max-collection-age is given
 MAX_CLOCK_SKEW_HOURS = 5 / 60  # a time further in the future is wrong data, not a fresh result
 MAX_INCOMPLETE = 3  # unresolved incomplete collections in 7 days: this many fail
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -432,7 +433,8 @@ def main(argv: list[str] | None = None) -> int:
             print("FAIL  service running  (suspended by the host)")
             print("      what to do: free hours used up? docs/deployment.md, Limits of the free plan")
             return 1
-        results = check_saved_copy(args.saved_copy.rstrip("/"), args.max_collection_age or 30)
+        limit = DEFAULT_MAX_AGE_HOURS if args.max_collection_age is None else args.max_collection_age
+        results = check_saved_copy(args.saved_copy.rstrip("/"), limit)
         print("::warning::The live service is suspended by the host; visitors get the saved copy")
         return print_results(results)
     if args.expect_commit:
