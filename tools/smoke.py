@@ -7,8 +7,9 @@ headers, health, freshness, and that the API answers with data. Over https it al
 
 ``--wait`` retries the first request for that long: a free host that was asleep needs about a
 minute to start. ``--max-collection-age HOURS`` fails when the latest collection is older (the
-collection stopped, or the dashboard did not pick it up). A failed check prints what to look at:
-the daily live workflow fails, and GitHub notifies the repository owner (docs/operations.md).
+collection stopped, or the dashboard did not pick it up) or its time is in the future. A failed
+check prints what to look at: the daily live workflow fails, and GitHub notifies the repository
+owner (docs/operations.md).
 
 ``--saved-copy URL`` names the static copy (docs/static-copy.md). When the host says that the free
 service is *suspended*, visitors get that copy, so the copy is checked instead: it passes with a
@@ -40,6 +41,7 @@ HINTS = {
 }
 
 TIMEOUT = 30
+MAX_CLOCK_SKEW_HOURS = 5 / 60  # a time further in the future is wrong data, not a fresh result
 MAX_INCOMPLETE = 3  # unresolved incomplete collections in 7 days: this many fail
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 
@@ -94,6 +96,11 @@ def _age_hours(timestamp: str) -> float:
     return (datetime.now(UTC) - moment).total_seconds() / 3600
 
 
+def is_recent(age_hours: float, max_age_hours: float) -> bool:
+    """Not older than the limit, and not in the future (which would count as recent for as long)."""
+    return -MAX_CLOCK_SKEW_HOURS <= age_hours <= max_age_hours
+
+
 def incomplete_collections(state: dict[str, Any], historical: int) -> tuple[str, bool, str]:
     """The limit for incomplete collections, the same for the live server and the saved copy.
 
@@ -142,7 +149,7 @@ def check_saved_copy(copy: str, max_age_hours: float) -> list[tuple[str, bool, s
         incomplete = incomplete_collections(state, int(state["incomplete_collections_7d"]))
     except (urllib.error.URLError, OSError, ValueError, TypeError, AttributeError, KeyError) as error:
         return unusable(f"cannot be read: {type(error).__name__}: {error}")
-    recent = max(built, collected) <= max_age_hours
+    recent = is_recent(built, max_age_hours) and is_recent(collected, max_age_hours)
     ages = f"built {built:.1f} h ago, results collected {collected:.1f} h ago"
     return [("saved copy recent", recent, f"{ages}, limit {max_age_hours:g} h"), incomplete]
 
@@ -296,15 +303,11 @@ def checks(base: str, collected: bool, max_age_hours: float | None = None) -> li
         results.append(("pipelines listed", status == 200 and len(rows) > 0, f"{len(rows)} pipelines"))
     if max_age_hours is not None:
         latest = state.get("latest_collection_at")
-        age = (
-            (datetime.now(UTC) - datetime.fromisoformat(latest.replace("Z", "+00:00"))).total_seconds() / 3600
-            if latest
-            else None
-        )
+        age = _age_hours(latest) if latest else None
         results.append(
             (
                 "collection recent",
-                age is not None and age <= max_age_hours,
+                age is not None and is_recent(age, max_age_hours),
                 f"latest {latest or 'never'}, {age:.1f} h ago, limit {max_age_hours:g} h"
                 if age is not None
                 else "no collection recorded",

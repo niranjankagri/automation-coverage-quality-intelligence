@@ -76,7 +76,7 @@ shows a half-loaded state. The collection workflow fails when a producer cannot 
 own run history is the alert.
 
 **Alerts.** The daily *Live dashboard* workflow (08:30 UTC) fails when the site is down, cannot
-reload, its latest collection is older than 30 hours, or 3 or more collections in 7 days were
+reload, its latest collection is older than 30 hours or more than 5 minutes in the future, or 3 or more collections in 7 days were
 incomplete; every failed check prints what to look at. While Render has *suspended* the free service
 (its answer says so: `x-render-routing: suspend`), visitors get the [static copy](static-copy.md), so
 the workflow checks that copy instead: it passes with a warning when both the copy and the latest
