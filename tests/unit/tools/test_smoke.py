@@ -251,6 +251,27 @@ def test_smoke_rejects_oversized_remote_response() -> None:
         smoke._read_bounded(oversized)
 
 
+def test_pipelines_are_asked_for_one_repository() -> None:
+    """The list of all pipelines passed the 2 MiB limit on 1 Jan 2027: the history grows, a check must not."""
+    asked = []
+
+    def fake_get(url: str) -> tuple[int, dict[str, str], bytes]:
+        asked.append(url)
+        if "/api/execution-options" in url:
+            return 200, {}, json.dumps([{"repository": "o/b"}, {"repository": "o/a"}, {}]).encode()
+        if "/api/pipelines" in url:
+            return 200, {}, b'{"pipelines": [{}]}'
+        return 200, {}, b"{}"
+
+    with (
+        patch.object(smoke, "get", side_effect=fake_get),
+        patch.object(smoke, "report_drilldowns", return_value=[]),
+    ):
+        results = smoke.checks("http://x", True)
+    assert [url for url in asked if "/api/pipelines" in url] == ["http://x/api/pipelines?repository=o%2Fa"]
+    assert ("pipelines listed", True, "1 pipelines") in results
+
+
 @pytest.mark.parametrize(("unresolved", "expected"), [(0, True), (2, True), (3, False), (None, False)])
 def test_collection_monitor_uses_unresolved_count_and_legacy_fallback(
     unresolved: int | None,

@@ -41,6 +41,23 @@ at most 64 filter combinations; readiness is computed each time because its 7-da
 the clock. (3) The default views are computed before a snapshot goes live, at start and after
 every refresh, while the previous snapshot still answers. The memory price is about 11 MB.
 
+## Memory (2027-01-01)
+
+The hosted history had grown to 5,233 runs with 272,195 results. The free plan allows 512 MB, and the
+host stopped the server once for using more. Measured on a laptop (Windows, private memory of the process):
+
+| | before | now |
+|---|---|---|
+| History loaded | 447 MB | 172 MB |
+| After the warm-up | 494 MB | 213 MB |
+| Highest value during a refresh | 971 MB | 302 MB |
+
+Nothing is dropped: all results read from the database are equal before and after the change. (1) Equal
+names and failures are kept once; most tests are in hundreds of runs. (2) pydantic gives each
+object its own set of field names, larger than the result itself; the results share one. (3) A refresh
+takes over the results it has already, by the hash of the imported file, and reads only new runs. Before,
+the complete history was in memory twice while the new snapshot was built.
+
 ## Guards in CI
 
 `tests/performance/test_budgets.py` (marker `performance`, part of every test job):

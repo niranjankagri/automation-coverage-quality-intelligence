@@ -114,8 +114,8 @@ class Sources:
         return digest.hexdigest()[:12], modified
 
 
-def load_snapshot(sources: Sources) -> Snapshot:
-    """Build a snapshot from the sources.
+def load_snapshot(sources: Sources, previous: Snapshot | None = None) -> Snapshot:
+    """Build a snapshot from the sources; results that ``previous`` holds already are not loaded twice.
 
     Raises:
         LoadError: The catalog or database cannot be read, or a result file is broken.
@@ -135,7 +135,8 @@ def load_snapshot(sources: Sources) -> Snapshot:
     if sources.database is not None:
         try:
             with HistoryStore(sources.database) as store:
-                runs = store.runs()
+                loaded = {run.run_id: run for run in previous.workspace.runs} if previous else None
+                runs = store.runs(loaded)
                 snapshots = store.snapshots()
                 collections = store.collections()
         except HistoryError as error:
@@ -172,7 +173,7 @@ class LiveData:
     snapshot: Snapshot
     sources: Sources | None = None
     interval_seconds: float = 0.0
-    loader: Callable[[Sources], Snapshot] = load_snapshot
+    loader: Callable[[Sources, Snapshot | None], Snapshot] = load_snapshot
     clock: Callable[[], float] = time.monotonic
     last_check: datetime | None = None
     last_error: str | None = None
@@ -219,7 +220,7 @@ class LiveData:
                 version, _ = self.sources.fingerprint()
                 if version == self.snapshot.version and self.last_error is None:
                     return False
-                fresh = self.loader(self.sources)
+                fresh = self.loader(self.sources, self.snapshot)
                 # The views every visitor starts with are computed while the old snapshot still
                 # answers, so the first request after a refresh is as fast as the others
                 fresh.workspace.warm()

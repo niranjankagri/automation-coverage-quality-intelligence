@@ -12,7 +12,7 @@ import pytest
 
 from qualityintel.history.store import HistoryStore
 from qualityintel.ingest.catalog_file import load_catalog
-from qualityintel.live import MIN_FORCED_SECONDS, LiveData, LoadError, Sources, load_snapshot
+from qualityintel.live import MIN_FORCED_SECONDS, LiveData, LoadError, Snapshot, Sources, load_snapshot
 from qualityintel.workspace import Workspace
 
 from .traceability.helpers import result, run
@@ -57,6 +57,16 @@ def test_unchanged_sources_are_not_reloaded_and_new_data_is(sources: Sources) ->
     assert live.check() is True
     assert live.current().version != first.version
     assert len(live.current().workspace.runs) == len(first.workspace.runs) + 1
+
+
+def test_a_refresh_does_not_load_the_known_results_again(sources: Sources) -> None:
+    """Both snapshots are in memory while the new one is built: they share the old results."""
+    live = LiveData(load_snapshot(sources), sources)
+    (old,) = live.current().workspace.runs
+    add_run(sources, day=19)
+    assert live.check() is True
+    same = next(r for r in live.current().workspace.runs if r.run_id == old.run_id)
+    assert same.results[0] is old.results[0]
 
 
 def test_catalog_includes_are_watched_too(sources: Sources) -> None:
@@ -115,11 +125,11 @@ def test_forced_checks_are_rate_limited(sources: Sources) -> None:
     now = [1000.0]
     calls = []
 
-    def loader(src: Sources) -> object:
+    def loader(src: Sources, previous: Snapshot | None) -> Snapshot:
         calls.append(1)
-        return load_snapshot(src)
+        return load_snapshot(src, previous)
 
-    live = LiveData(load_snapshot(sources), sources, loader=loader, clock=lambda: now[0])  # type: ignore[arg-type]
+    live = LiveData(load_snapshot(sources), sources, loader=loader, clock=lambda: now[0])
     add_run(sources, day=19)
     assert live.check(force=True) is True
     add_run(sources, day=20)
@@ -215,7 +225,7 @@ def test_a_refreshed_snapshot_is_warmed_before_it_goes_live(tmp_path: Path) -> N
         def fingerprint(self) -> tuple[str, None]:
             return "v2", None
 
-    live = LiveData(first, Sources(), interval_seconds=0, loader=lambda _: second)  # type: ignore[arg-type]
+    live = LiveData(first, Sources(), interval_seconds=0, loader=lambda *_: second)  # type: ignore[arg-type]
     assert live.check() is True
     assert warmed == ["warm"]
     assert live.current() is second
