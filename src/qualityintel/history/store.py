@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -247,13 +247,25 @@ class HistoryStore:
                 skipped += 1
         return added, skipped
 
-    def runs(self) -> list[TestRun]:
-        """Every stored run with its results, oldest first (undated runs first)."""
+    def runs(self, known: Mapping[str, TestRun] | None = None) -> list[TestRun]:
+        """Every stored run with its results, oldest first (undated runs first).
+
+        ``known`` are runs already in memory, by run id. Their results are taken over instead of
+        read again when the number of results is unchanged: a run id is the hash of the imported
+        file. A refresh of the dashboard then needs memory for the new runs only, not for a
+        second copy of the history. What the run itself says (context, pipeline) is always read.
+        """
         rows = self._db.execute(
             "SELECT run_id, source, framework, environment, browser, platform, build, started_at, "
             f"{', '.join(PIPELINE_COLUMNS)} FROM runs ORDER BY started_at IS NOT NULL, started_at, source"
         ).fetchall()
-        results = self._results_by_run()
+        stored = dict(self._db.execute("SELECT run_id, COUNT(*) FROM results GROUP BY run_id"))
+        kept = {
+            run_id: run.results
+            for run_id, run in (known or {}).items()
+            if run.results and stored.get(run_id) == len(run.results)
+        }
+        results = self._results_by_run([run_id for run_id in stored if run_id not in kept])
         runs = [
             TestRun(
                 run_id=run_id,
@@ -266,7 +278,7 @@ class HistoryStore:
                     build=build,
                 ),
                 started_at=_parse(started_at),
-                results=tuple(results.get(run_id, ())),
+                results=kept.get(run_id) or tuple(results.get(run_id, ())),
                 pipeline=PipelineJob(
                     pipeline_id=pipeline_id,
                     job=job,
@@ -660,16 +672,28 @@ class HistoryStore:
             self._db.rollback()
             raise
 
-    def _results_by_run(self) -> dict[str, list[TestResult]]:
-        """All results grouped by run, in file order."""
+    def _results_by_run(self, run_ids: Iterable[str]) -> dict[str, list[TestResult]]:
+        """The results of the given runs, in file order.
+
+        Most tests are in hundreds of runs, so equal names and failures are kept in memory
+        once. Without that, the history of a few months needs several hundred MB.
+        """
         grouped: dict[str, list[TestResult]] = {}
+        texts: dict[str, str] = {}
+        failures: dict[tuple[str, str, str], FailureDetails] = {}
+        fields_set = set(TestResult.model_fields)
+
+        def once(text: str) -> str:
+            return texts.setdefault(text, text)
+
         query = (
-            "SELECT run_id, name, classname, suite, outcome, duration_seconds, timestamp, failure_message, "
-            "failure_type, failure_text, test_ids, retries FROM results ORDER BY run_id, position"
+            "SELECT name, classname, suite, outcome, duration_seconds, timestamp, failure_message, "
+            "failure_type, failure_text, test_ids, retries FROM results WHERE run_id = ? ORDER BY position"
         )
-        for row in self._db.execute(query):
+        for run_id, *row in (
+            (wanted, *values) for wanted in run_ids for values in self._db.execute(query, (wanted,))
+        ):
             (
-                run_id,
                 name,
                 classname,
                 suite,
@@ -682,22 +706,28 @@ class HistoryStore:
                 ids,
                 retries,
             ) = row
-            has_failure = message is not None or kind is not None or text is not None
-            grouped.setdefault(run_id, []).append(
-                TestResult(
-                    name=name,
-                    classname=classname,
-                    suite=suite,
-                    outcome=Outcome(outcome),
-                    duration_seconds=duration,
-                    timestamp=_parse(timestamp),
-                    failure=FailureDetails(message=message or "", type=kind or "", text=text or "")
-                    if has_failure
-                    else None,
-                    test_ids=tuple(json.loads(ids)),
-                    retries=retries,
-                )
+            failure = None
+            if message is not None or kind is not None or text is not None:
+                parts = (message or "", kind or "", text or "")
+                failure = failures.get(parts)
+                if failure is None:
+                    failure = FailureDetails(message=parts[0], type=parts[1], text=parts[2])
+                    failures[parts] = failure
+            result = TestResult(
+                name=once(name),
+                classname=once(classname),
+                suite=once(suite),
+                outcome=Outcome(outcome),
+                duration_seconds=duration,
+                timestamp=_parse(timestamp),
+                failure=failure,
+                test_ids=tuple(json.loads(ids)),
+                retries=retries,
             )
+            # pydantic gives every object its own set of the names of its fields, larger than the
+            # result itself. Every field is given here, so one set is right for all of them
+            object.__setattr__(result, "__pydantic_fields_set__", fields_set)
+            grouped.setdefault(run_id, []).append(result)
         return grouped
 
 

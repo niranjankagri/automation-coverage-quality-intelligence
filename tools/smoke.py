@@ -298,7 +298,10 @@ def checks(base: str, collected: bool, max_age_hours: float | None = None) -> li
         results.append(
             ("collections recorded", int(state.get("collections") or 0) > 0, str(state.get("collections")))
         )
-        status, _, body = get(f"{base}/api/pipelines")
+        # The pipelines of one repository: the whole list grows every day, and a check must stay small
+        named = [s.get("repository") for s in options if s.get("repository")]
+        query = f"?{urllib.parse.urlencode({'repository': min(named)})}" if named else ""
+        status, _, body = get(f"{base}/api/pipelines{query}")
         pipelines = json.loads(body) if status == 200 else {}
         rows = pipelines.get("pipelines", []) if isinstance(pipelines, dict) else pipelines
         results.append(("pipelines listed", status == 200 and len(rows) > 0, f"{len(rows)} pipelines"))

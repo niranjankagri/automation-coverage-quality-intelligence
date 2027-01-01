@@ -7,6 +7,11 @@
 
 ## Unreleased
 
+- The dashboard needs less than half of the memory: 213 instead of 494 MB for the hosted history, and 302
+  instead of 971 MB during a refresh, with the same results. The free host allows 512 MB and had stopped
+  the server (docs/performance.md, Memory).
+- Live monitor: ask for the pipelines of one repository. The list of all had passed the 2 MiB limit, so
+  the check failed.
 - Live monitor: while the host has suspended the free service, check the static copy that visitors
   get (readable, has results, recent) and pass with a warning, instead of failing every day for a
   known state. An old copy, or any other outage, still fails.

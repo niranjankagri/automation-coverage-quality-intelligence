@@ -92,6 +92,8 @@ The live smoke checker limits each HTTP response body to 2 MiB. Oversized respon
 closed with a diagnostic rather than consuming unbounded monitor memory. If this limit is
 reached unexpectedly, check the API response and data volume before increasing it; the
 monitor is intended to validate health and summary endpoints, not download bulk reports.
+Since 1 January 2027 it asks for the pipelines of one repository: the list of all of them had grown
+past the limit (2.4 MB).
 
 ## Recovery drills (2026-10-21)
 

@@ -29,6 +29,49 @@ def test_runs_survive_a_round_trip_unchanged(tmp_path: Path) -> None:
     assert {r.run_id: r for r in loaded} == {r.run_id: r for r in original}
 
 
+def test_repeated_values_are_kept_in_memory_once(tmp_path: Path) -> None:
+    """The same test in many runs shares its name and failure; the results stay equal."""
+    failed = {"message": "expected 1", "type": "AssertionError", "text": "trace"}
+    original = [
+        run(result("a test", Outcome.FAILED, failure=failed, test_ids=("TC-1",)), day=day) for day in (1, 2)
+    ]
+    with HistoryStore(tmp_path / "h.db") as store:
+        store.add_all(original)
+        loaded = store.runs()
+
+    assert loaded == original
+    first, second = (r.results[0] for r in loaded)
+    assert first.name is second.name
+    assert first.failure is second.failure
+    assert first.model_fields_set is second.model_fields_set
+    assert first.model_fields_set == set(type(first).model_fields)
+
+
+def test_results_in_memory_are_taken_over_and_the_rest_is_read(tmp_path: Path) -> None:
+    """A refresh reads the results of new runs only, and always what the run itself says."""
+    old, new = run(result("a"), result("b"), day=1), run(result("a"), day=2)
+    with HistoryStore(tmp_path / "h.db") as store:
+        store.add(old)
+        known = {r.run_id: r for r in store.runs()}
+        store.add(new)
+        # A collection recovery can name the repository of a stored run later
+        with store._transaction() as db:
+            db.execute("UPDATE runs SET browser = 'firefox' WHERE run_id = ?", (old.run_id,))
+        reloaded = {r.run_id: r for r in store.runs(known)}
+        fresh = {r.run_id: r for r in store.runs()}
+
+        assert reloaded == fresh
+        assert reloaded[old.run_id].context.browser == "firefox"
+        for kept, before in zip(reloaded[old.run_id].results, known[old.run_id].results, strict=True):
+            assert kept is before
+
+        # Another number of results is another import: it is read again. A removed run is gone
+        cut = {old.run_id: old.model_copy(update={"results": old.results[:1]})}
+        assert store.runs(cut) == store.runs()
+        store.remove(old.run_id)
+        assert [r.run_id for r in store.runs(known)] == [new.run_id]
+
+
 def test_same_run_is_stored_once(tmp_path: Path) -> None:
     """Importing a file again (same content hash) adds nothing."""
     first = run(result("a"), result("b", Outcome.FAILED, failure={"message": "x"}), day=1)
