@@ -690,10 +690,8 @@ class HistoryStore:
             "SELECT name, classname, suite, outcome, duration_seconds, timestamp, failure_message, "
             "failure_type, failure_text, test_ids, retries FROM results WHERE run_id = ? ORDER BY position"
         )
-        for run_id, *row in (
-            (wanted, *values) for wanted in run_ids for values in self._db.execute(query, (wanted,))
-        ):
-            (
+        for run_id in run_ids:
+            for (
                 name,
                 classname,
                 suite,
@@ -705,29 +703,29 @@ class HistoryStore:
                 text,
                 ids,
                 retries,
-            ) = row
-            failure = None
-            if message is not None or kind is not None or text is not None:
-                parts = (message or "", kind or "", text or "")
-                failure = failures.get(parts)
-                if failure is None:
-                    failure = FailureDetails(message=parts[0], type=parts[1], text=parts[2])
-                    failures[parts] = failure
-            result = TestResult(
-                name=once(name),
-                classname=once(classname),
-                suite=once(suite),
-                outcome=Outcome(outcome),
-                duration_seconds=duration,
-                timestamp=_parse(timestamp),
-                failure=failure,
-                test_ids=tuple(json.loads(ids)),
-                retries=retries,
-            )
-            # pydantic gives every object its own set of the names of its fields, larger than the
-            # result itself. Every field is given here, so one set is right for all of them
-            object.__setattr__(result, "__pydantic_fields_set__", fields_set)
-            grouped.setdefault(run_id, []).append(result)
+            ) in self._db.execute(query, (run_id,)):
+                failure = None
+                if message is not None or kind is not None or text is not None:
+                    parts = (message or "", kind or "", text or "")
+                    failure = failures.get(parts)
+                    if failure is None:
+                        failure = FailureDetails(message=parts[0], type=parts[1], text=parts[2])
+                        failures[parts] = failure
+                result = TestResult(
+                    name=once(name),
+                    classname=once(classname),
+                    suite=once(suite),
+                    outcome=Outcome(outcome),
+                    duration_seconds=duration,
+                    timestamp=_parse(timestamp),
+                    failure=failure,
+                    test_ids=tuple(json.loads(ids)),
+                    retries=retries,
+                )
+                # pydantic gives every object its own set of the names of its fields, larger than the
+                # result itself. Every field is given here, so one set is right for all of them
+                object.__setattr__(result, "__pydantic_fields_set__", fields_set)
+                grouped.setdefault(run_id, []).append(result)
         return grouped
 
 
